@@ -36,6 +36,7 @@ data class LineFit(val slope: Double, val intercept: Double, val r2: Double) {
 object PendulumAnalyzer {
     const val G_REFERENCE = 9.78 // Bengaluru
     const val MAX_SMALL_ANGLE_DEG = 15.0
+    const val MIN_RATE_HZ = 50.0
 
     fun analyze(
         samples: List<Sample>,
@@ -84,6 +85,7 @@ object PendulumAnalyzer {
         if (rawPeriods.size < 3) return null
 
         val warnings = ArrayList<String>()
+        if (fs < MIN_RATE_HZ) warnings += "Sensor sampled slowly (%.0f Hz); timing is less precise on this phone.".format(fs)
         val med = median(rawPeriods)
         val periods = rawPeriods.filter { abs(it - med) / med < 0.3 }
         if (periods.size < rawPeriods.size) {

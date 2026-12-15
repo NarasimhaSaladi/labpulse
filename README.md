@@ -14,6 +14,7 @@ Design rules followed:
 - The model runtime sits behind `ai/LlmEngine`, so it can be swapped later (MediaPipe now; llama.cpp, LiteRT-LM or NPU later).
 - Physics code (`physics/`) is pure Kotlin and unit-tested on the laptop with synthetic sensor traces.
 - Dark theme.
+- **Device checks at runtime.** A sideloaded APK ignores the manifest's `<uses-feature>`, so the home screen runs a **Phone check**. It covers gyroscope, accelerometer, light, proximity, magnetometer, microphone, offline voice (English and Hindi), battery-current reading and the thermal API. An experiment whose sensor is missing is disabled and shows the reason. A slow sensor rate (<50 Hz) produces a warning. If no voice is available, the instructions are shown as text only.
 
 ## Step 0 — Fastest: install from GitHub Releases on the phone (no cable, no Android Studio)
 `.github/workflows/build.yml` builds the APK on GitHub's servers and runs the unit tests on every push:

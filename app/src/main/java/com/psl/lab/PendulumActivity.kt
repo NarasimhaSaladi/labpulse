@@ -10,13 +10,14 @@ import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.widget.EditText
 import android.widget.TextView
+import com.psl.lab.metrics.DeviceCheck
+import com.psl.lab.metrics.Experiment
 import com.psl.lab.physics.PendulumAnalyzer
 import com.psl.lab.physics.PendulumResult
 import com.psl.lab.physics.Sample
 import com.psl.lab.physics.SwingDetector
 import com.psl.lab.physics.TraceIO
 import java.io.File
-import java.util.Locale
 
 /** Shared in-memory session so the AI bench can use the real last trial. */
 object LabSession {
@@ -48,7 +49,7 @@ class PendulumActivity : Activity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         sm = getSystemService(SENSOR_SERVICE) as SensorManager
         gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-        tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts?.language = Locale.ENGLISH }
+        tts = TextToSpeech(this) { st -> if (!Ui.initVoice(this, tts, st)) { tts?.shutdown(); tts = null } }
 
         val p = Ui.page(this, "Pendulum (Class 11 · Exp 7)")
         p.addView(Ui.text(this, "Put the phone in a cloth pouch on a string. Swing over a bed/cushion.", color = Ui.DIM))
@@ -66,7 +67,8 @@ class PendulumActivity : Activity(), SensorEventListener {
         p.addView(Ui.text(this, "Phone height in cm (code adds half of it to reach the phone's centre):", 13f, Ui.DIM))
         p.addView(phoneHeightCm)
 
-        p.addView(Ui.button(this, "▶ Start trial (hands-free)") { startTrial() })
+        val startBtn = Ui.button(this, "▶ Start trial (hands-free)") { startTrial() }
+        p.addView(startBtn)
         p.addView(Ui.button(this, "↺ Repeat instruction") { speak(status.text.toString()) })
         p.addView(Ui.button(this, "Replay: analyse last saved trace") { replayLast() })
         p.addView(Ui.button(this, "Clear trials") { trials.clear(); renderTrials() })
@@ -74,8 +76,17 @@ class PendulumActivity : Activity(), SensorEventListener {
         result = Ui.text(this, "", 14f, mono = true); p.addView(result)
         trialsView = Ui.text(this, "", 14f, mono = true); p.addView(trialsView)
 
-        if (gyro == null) status.text = "This phone has no gyroscope."
-        else live.text = "gyro: ${gyro!!.name} · max rate ${if (gyro!!.minDelay > 0) 1_000_000 / gyro!!.minDelay else 0} Hz"
+        val blocker = DeviceCheck.blocker(this, Experiment.PENDULUM)
+        if (blocker != null) {
+            status.text = "$blocker Replay of saved traces still works."
+            startBtn.isEnabled = false
+        } else {
+            val maxHz = if (gyro!!.minDelay > 0) 1_000_000 / gyro!!.minDelay else 0
+            live.text = "gyro: ${gyro!!.name} · max rate $maxHz Hz"
+            if (maxHz in 1 until DeviceCheck.MIN_PENDULUM_RATE_HZ) {
+                status.text = "Warning: this gyroscope is slow ($maxHz Hz), so timing will be less precise."
+            }
+        }
     }
 
     private fun lengthM(): Double {

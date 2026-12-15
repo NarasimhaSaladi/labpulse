@@ -8,11 +8,12 @@ import android.hardware.SensorManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.widget.TextView
+import com.psl.lab.metrics.DeviceCheck
+import com.psl.lab.metrics.Experiment
 import com.psl.lab.physics.Sample
 import com.psl.lab.physics.SlipDetector
 import com.psl.lab.physics.TraceIO
 import java.io.File
-import java.util.Locale
 
 class FrictionActivity : Activity(), SensorEventListener {
     private lateinit var sm: SensorManager
@@ -33,18 +34,20 @@ class FrictionActivity : Activity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         sm = getSystemService(SENSOR_SERVICE) as SensorManager
         acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts?.language = Locale.ENGLISH }
+        tts = TextToSpeech(this) { st -> if (!Ui.initVoice(this, tts, st)) { tts?.shutdown(); tts = null } }
 
         val p = Ui.page(this, "Friction on a slope (Class 11 · Exp 9)")
         p.addView(Ui.text(this, "Angle-of-repose method: μ = tan θ. Put the phone screen-up on a stiff book, top pointing up the slope. Lift one end slowly until it slides.", color = Ui.DIM))
         live = Ui.text(this, "tilt: –", 20f, Ui.FG, mono = true); p.addView(live)
-        p.addView(Ui.button(this, "▶ Start trial") {
+        val startBtn = Ui.button(this, "▶ Start trial") {
             detector.reset(); trace.clear(); t0Ns = 0L; running = true
             say("Keep the book flat. Now lift one end slowly.")
-        })
+        }
+        p.addView(startBtn)
         p.addView(Ui.button(this, "Clear trials") { results.clear(); resultView.text = "" })
         status = Ui.text(this, "Press Start.", 17f, Ui.ACCENT, bold = true); p.addView(status)
         resultView = Ui.text(this, "", 14f, mono = true); p.addView(resultView)
+        DeviceCheck.blocker(this, Experiment.FRICTION)?.let { status.text = it; startBtn.isEnabled = false }
     }
 
     private fun say(s: String) { status.text = s; tts?.speak(s, TextToSpeech.QUEUE_FLUSH, null, "psl") }

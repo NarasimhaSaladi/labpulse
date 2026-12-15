@@ -11,7 +11,7 @@ import kotlin.math.abs
 data class MetricsSnapshot(
     val batteryPct: Int,
     val batteryTempC: Double,
-    val currentMa: Double,
+    val currentMa: Double?,
     val voltageV: Double,
     val charging: Boolean,
     /** Projected battery use in %/hour from the live current reading. */
@@ -19,8 +19,9 @@ data class MetricsSnapshot(
     val thermalStatus: String,
     val thermalHeadroom: Float?,
 ) {
-    fun short() = "🔋%d%% %.1f°C %s %.0fmA%s · thermal %s".format(
-        batteryPct, batteryTempC, if (charging) "⚡" else "", currentMa,
+    fun short() = "🔋%d%% %.1f°C %s %s%s · thermal %s".format(
+        batteryPct, batteryTempC, if (charging) "⚡" else "",
+        currentMa?.let { "%.0fmA".format(it) } ?: "current n/a",
         drainPctPerHour?.let { " (~%.1f%%/h)".format(it) } ?: "", thermalStatus,
     )
 }
@@ -40,12 +41,17 @@ class DeviceMetrics(private val ctx: Context) {
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 
         // CURRENT_NOW is specified in µA, but some OEMs report mA; sign convention also varies.
-        val rawCur = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toDouble()
-        val curMa = if (abs(rawCur) > 20_000) rawCur / 1000.0 else rawCur
+        // Phones without a fuel gauge return Int.MIN_VALUE (or 0): report "n/a" instead of a fake number.
+        val rawInt = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val curMa: Double? = when {
+            rawInt == Int.MIN_VALUE || rawInt == 0 -> null
+            abs(rawInt) > 20_000 -> rawInt / 1000.0
+            else -> rawInt.toDouble()
+        }
 
         val chargeUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toDouble()
         val fullMah = if (chargeUah > 0 && pct > 0) chargeUah / 1000.0 / (pct / 100.0) else null
-        val drain = if (fullMah != null && !charging) abs(curMa) / fullMah * 100 else null
+        val drain = if (fullMah != null && curMa != null && !charging) abs(curMa) / fullMah * 100 else null
 
         val thermal = if (Build.VERSION.SDK_INT >= 29) when (pm.currentThermalStatus) {
             PowerManager.THERMAL_STATUS_NONE -> "none"

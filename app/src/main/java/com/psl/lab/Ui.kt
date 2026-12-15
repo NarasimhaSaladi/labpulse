@@ -3,11 +3,14 @@ package com.psl.lab
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
+import android.speech.tts.TextToSpeech
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
 
 /** Tiny programmatic-UI helpers (dark theme) to keep the prototype dependency-free. */
 object Ui {
@@ -53,6 +56,17 @@ object Ui {
     }
 
     fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
+
+    /**
+     * Sets English on a freshly initialised TTS engine. Returns false (and tells the student) when no
+     * offline voice is available; instructions are always mirrored on screen, so the flow still works.
+     */
+    fun initVoice(a: Activity, tts: TextToSpeech?, status: Int): Boolean {
+        val ok = status == TextToSpeech.SUCCESS &&
+            (tts?.setLanguage(Locale.ENGLISH) ?: TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
+        if (!ok) Toast.makeText(a, "Voice not available on this phone. Instructions are shown as text only.", Toast.LENGTH_LONG).show()
+        return ok
+    }
 
     @Suppress("unused") val BG = Color.parseColor("#101418")
 }

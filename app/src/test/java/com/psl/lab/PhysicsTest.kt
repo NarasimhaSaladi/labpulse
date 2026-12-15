@@ -42,6 +42,12 @@ class PhysicsTest {
         assertTrue(r.warnings.any { it.contains("too large") })
     }
 
+    @Test fun lowSampleRateIsWarned() {
+        val r = PendulumAnalyzer.analyze(swing(0.68, 8.0, fs = 30.0), 0.68)!!
+        assertTrue(r.warnings.toString(), r.warnings.any { it.contains("sampled slowly") })
+        assertEquals(9.78, r.g, 0.2)
+    }
+
     @Test fun noSwingReturnsNull() {
         assertEquals(null, PendulumAnalyzer.analyze(swing(0.68, 0.0), 0.68))
     }
