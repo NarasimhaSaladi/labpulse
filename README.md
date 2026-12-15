@@ -14,6 +14,21 @@ It is built for the roughly **1.25 lakh Indian secondary schools that have no sc
 
 ---
 
+## App preview
+
+> Concept UI for the LabPulse prototype. Numbers on the screens are illustrative examples, not measured results. Screens are generated from [design/screens.html](design/screens.html).
+
+![LabPulse app screens](design/screens/overview.png)
+
+| | | | | |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="design/screens/screen-01.png" width="160" alt="Home"> | <img src="design/screens/screen-02.png" width="160" alt="Setup in Hindi"> | <img src="design/screens/screen-03.png" width="160" alt="Predict"> | <img src="design/screens/screen-04.png" width="160" alt="Measure"> | <img src="design/screens/screen-05.png" width="160" alt="Results"> |
+| **Home**<br>Practicals, English / हिंदी, offline | **Guided setup**<br>Spoken steps with Done, Repeat, Back | **Predict first**<br>Commit to a prediction before measuring | **Measure hands-free**<br>Gyroscope recording, auto start and stop | **Results**<br>g, error and L–T² graph, computed by code |
+| <img src="design/screens/screen-06.png" width="160" alt="AI lab partner"> | <img src="design/screens/screen-07.png" width="160" alt="Viva"> | <img src="design/screens/screen-08.png" width="160" alt="Lab record"> | <img src="design/screens/screen-09.png" width="160" alt="Friction"> | <img src="design/screens/screen-10.png" width="160" alt="Performance"> |
+| **AI lab partner**<br>Validated tool call, explanation, action log | **Viva practice**<br>Spoken or typed answers, graded on key points | **Lab record**<br>PDF built from the measurements | **Friction on a slope**<br>Tilt angle at slip → μ = tan θ | **Performance**<br>Tokens/sec, TTFT, battery, thermal, model switching |
+
+---
+
 ## 1. The problem
 
 Hands-on experiments are the heart of physics learning, and India's board exams test them directly. Many students never get to do them.
