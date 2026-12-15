@@ -166,7 +166,7 @@
 
 <h3>C. AI bench: get the model once, then go offline</h3>
 <ol class="steps">
-  <li><b>Section 1 · Get a model.</b> Pick from the list: <b>Qwen 2.5 0.5B</b> (~550 MB, open), <b>Gemma 3 1B</b> (~555 MB, gated), <b>Qwen 2.5 1.5B</b> (~1.6 GB, open) or <b>Gemma 3n E2B</b> (~3.1 GB, gated, best Hindi). The line under the list shows ✅ <i>On this phone</i>, ⏸ <i>Partly downloaded</i>, or <i>Not downloaded</i>.</li>
+  <li><b>Section 1 · Get a model.</b> Pick from the list (it comes from <code>models.json</code>; the line shows runtime and size): <b>Qwen3.5-2B</b> (~2.0 GB, open, LiteRT-LM GPU, <b>default</b>), Qwen3.5-2B CPU (~2.1 GB), <b>Qwen 2.5 0.5B</b> (~550 MB, open), <b>Gemma 3 1B</b> (~555 MB, gated), <b>Qwen 2.5 1.5B</b> (~1.6 GB, open) or <b>Gemma 3n E2B</b> (~3.1 GB, gated). The line under the list shows ✅ <i>On this phone</i>, ⏸ <i>Partly downloaded</i>, or <i>Not downloaded</i>.</li>
   <li><b>Tap ⬇ Download.</b> If the model is already there, it's <b>skipped</b>. Otherwise the app checks internet → asks before using mobile data → warns if battery is under 20% → checks free storage. It then downloads with a progress bar (screen stays on), <b>verifies SHA-256</b>, and only then makes the file usable. <b>Cancel</b> pauses; tapping Download again resumes.</li>
   <li><b>Turn on Airplane mode.</b> Nothing below needs the internet.</li>
   <li><b>Section 2 · Load.</b> Choose the file, keep <b>Use GPU</b> on (turn it off if load fails), tap <b>Load</b>. The screen shows the load time and battery/thermal before and after.</li>
@@ -199,7 +199,7 @@
   <tr><td><b>Gyroscope</b></td><td><code>TYPE_GYROSCOPE</code></td><td>Pendulum: period → g; auto start/stop</td><td>Angular velocity x, y, z (rad/s)</td><td><code>SENSOR_DELAY_FASTEST</code> (usually 200–500 Hz; we warn below 50 Hz)</td><td><span class="badge b-done">Used</span></td></tr>
   <tr><td><b>Accelerometer</b></td><td><code>TYPE_ACCELEROMETER</code></td><td>Friction: tilt angle and slip moment</td><td>Acceleration x, y, z (m/s²), including gravity</td><td><code>SENSOR_DELAY_GAME</code> (~50 Hz)</td><td><span class="badge b-done">Used</span></td></tr>
   <tr><td><b>Speaker + offline TTS</b></td><td><code>TextToSpeech</code></td><td>Spoken steps ("Release now")</td><td>—</td><td>—</td><td><span class="badge b-done">Used</span> (English; Hindi planned)</td></tr>
-  <tr><td><b>GPU (OpenCL) / CPU</b></td><td>MediaPipe LLM Inference</td><td>Runs the language model on the phone</td><td>—</td><td>—</td><td><span class="badge b-done">Used</span> (NPU at finale)</td></tr>
+  <tr><td><b>GPU (OpenCL) / CPU</b></td><td>MediaPipe LLM Inference + LiteRT-LM</td><td>Runs the language model on the phone</td><td>—</td><td>—</td><td><span class="badge b-done">Used</span> (NPU at finale)</td></tr>
   <tr><td><b>Battery gauge</b></td><td><code>BatteryManager</code></td><td>Battery %, temperature, current, projected %/hour</td><td><code>CURRENT_NOW</code>, <code>CHARGE_COUNTER</code>, level, temperature</td><td>Every 1 s on Home</td><td><span class="badge b-done">Used</span></td></tr>
   <tr><td><b>Thermal</b></td><td><code>PowerManager</code></td><td>Thermal status + headroom → future model switching</td><td>none / light / moderate / severe…</td><td>Every 1 s</td><td><span class="badge b-done">Used</span></td></tr>
   <tr><td><b>Network</b></td><td><code>ConnectivityManager</code></td><td>Model download only: online? metered?</td><td>—</td><td>On Download tap</td><td><span class="badge b-done">Used</span></td></tr>
@@ -324,7 +324,12 @@ warnings: Swing angle too large (22°)…</pre>
   </div>
 </div>
 <p><b>Metrics we measure</b>: model load time, <b>TTFT</b> (time to first token), <b>decode tokens/sec</b>, approximate prefill speed, and prompt/output token counts, with battery and thermal readings before and after each run.</p>
-<p><b>Runtime</b>: Google MediaPipe LLM Inference (<code>tasks-genai 0.10.24</code>) on GPU or CPU, behind an <code>LlmEngine</code> interface so it can be swapped for LiteRT-LM, llama.cpp or the NPU later.</p>
+<p><b>Runtimes (both built in, picked automatically from the file extension)</b>, behind one <code>LlmEngine</code> interface:</p>
+<ul>
+  <li><code>.litertlm</code> → <b>Google LiteRT-LM 0.20</b> (default; runs <b>Qwen3.5-2B</b>). Applies the model's own chat template. If the GPU fails, it falls back to CPU and says so. The first GPU load can take ~1 min, later loads are cached.</li>
+  <li><code>.task</code> → <b>MediaPipe LLM Inference</b> (<code>tasks-genai 0.10.24</code>) on GPU or CPU, for the Qwen 2.5 and Gemma <code>.task</code> files.</li>
+</ul>
+<p><b>Model list = config</b>: <code>app/src/main/assets/models.json</code> (id, file, Hugging Face repo or URL, size, gpu/cpu, chat template, default). To test other models <b>without rebuilding</b>, run <code>.\scripts\push-config.ps1 -Config my-models.json</code>, then tap <b>Refresh</b>. A broken file is ignored and the reason is shown on screen.</p>
 
 <!-- 8 -->
 <h2 id="model"><span class="n">8</span>Model download and storage</h2>

@@ -20,29 +20,24 @@ data class ModelSpec(
     /** Hugging Face tree API URL, used to fetch the exact size + SHA-256 before downloading. */
     val metaUrl: String?,
     val pageUrl: String,
+    /** Preferred backend when loading: "gpu" or "cpu". */
+    val backend: String = "gpu",
+    /** "gemma" wraps prompts in the Gemma turn markup (MediaPipe only); "none" sends plain text. */
+    val chatTemplate: String = "none",
 ) {
+    val runtime: Runtime? get() = Runtime.forFileName(fileName)
+
     companion object {
-        fun hf(id: String, title: String, repo: String, file: String, approxBytes: Long, gated: Boolean, note: String) = ModelSpec(
+        fun hf(id: String, title: String, repo: String, file: String, approxBytes: Long, gated: Boolean, note: String,
+               backend: String = "gpu", chatTemplate: String = "none") = ModelSpec(
             id, title, file, approxBytes, gated, note,
             downloadUrl = "https://huggingface.co/$repo/resolve/main/$file",
             metaUrl = "https://huggingface.co/api/models/$repo/tree/main",
             pageUrl = "https://huggingface.co/$repo",
+            backend = backend,
+            chatTemplate = chatTemplate,
         )
     }
-}
-
-/** Model tiers for the day-1 bench and later model switching (small = hot / low battery, large = cool / charging). */
-object ModelCatalog {
-    val ALL = listOf(
-        ModelSpec.hf("qwen25-05b", "Qwen 2.5 0.5B (q8) · small tier", "litert-community/Qwen2.5-0.5B-Instruct",
-            "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task", 546_660_344, false, "Open, no login needed. Fastest."),
-        ModelSpec.hf("gemma3-1b", "Gemma 3 1B (int4) · default tier", "litert-community/Gemma3-1B-IT",
-            "gemma3-1b-it-int4.task", 554_661_243, true, "Needs Hugging Face token + accepted Gemma licence."),
-        ModelSpec.hf("qwen25-15b", "Qwen 2.5 1.5B (q8) · large tier", "litert-community/Qwen2.5-1.5B-Instruct",
-            "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task", 1_597_913_616, false, "Open, no login needed."),
-        ModelSpec.hf("gemma3n-e2b", "Gemma 3n E2B (int4) · best Hindi", "google/gemma-3n-E2B-it-litert-preview",
-            "gemma-3n-E2B-it-int4.task", 3_136_226_711, true, "Needs token + licence (manual approval). Big: Wi-Fi only."),
-    )
 }
 
 sealed class DownloadResult {

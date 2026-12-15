@@ -1,0 +1,70 @@
+{
+  "_help": [
+    "LabPulse model list. Edit this file to test other models without changing code.",
+    "Built-in copy: app/src/main/assets/models.json. To override on a phone without rebuilding:",
+    "  adb push models.json /sdcard/Android/data/com.psl.lab/files/models.json   then tap Refresh in AI bench.",
+    "Fields: id (unique), title, file (.task/.bin -> MediaPipe, .litertlm -> LiteRT-LM),",
+    "  repo (Hugging Face repo, main branch) OR url (direct https link), bytes (exact size; enables skip-if-present),",
+    "  gated (needs HF token), backend (gpu|cpu, preselected on Load), chatTemplate (none|gemma, MediaPipe only), note.",
+    "default = id preselected when the app opens."
+  ],
+  "default": "qwen35-2b-gpu",
+  "models": [
+    {
+      "id": "qwen35-2b-gpu",
+      "title": "Qwen 3.5 2B (int8, GPU) · large tier",
+      "repo": "litert-community/Qwen3.5-2B",
+      "file": "Qwen3.5-2B_int8_gpu_composite_v0200.litertlm",
+      "bytes": 2042986496,
+      "gated": false,
+      "backend": "gpu",
+      "note": "LiteRT-LM. Open, no login. Made for the GPU on LiteRT-LM 0.20. First load builds GPU programs (~1 min), later loads ~12 s."
+    },
+    {
+      "id": "qwen35-2b-cpu",
+      "title": "Qwen 3.5 2B (int8, CPU)",
+      "repo": "litert-community/Qwen3.5-2B",
+      "file": "Qwen3.5-2B_int8.litertlm",
+      "bytes": 2119843840,
+      "gated": false,
+      "backend": "cpu",
+      "note": "LiteRT-LM. Same model for the CPU backend (ran out of GPU memory on Pixel phones). Slower, ~5-7 tok/s."
+    },
+    {
+      "id": "qwen25-05b",
+      "title": "Qwen 2.5 0.5B (q8) · small tier",
+      "repo": "litert-community/Qwen2.5-0.5B-Instruct",
+      "file": "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+      "bytes": 546660344,
+      "gated": false,
+      "note": "MediaPipe. Open, no login needed. Fastest."
+    },
+    {
+      "id": "gemma3-1b",
+      "title": "Gemma 3 1B (int4)",
+      "repo": "litert-community/Gemma3-1B-IT",
+      "file": "gemma3-1b-it-int4.task",
+      "bytes": 554661243,
+      "gated": true,
+      "note": "MediaPipe. Needs Hugging Face token + accepted Gemma licence."
+    },
+    {
+      "id": "qwen25-15b",
+      "title": "Qwen 2.5 1.5B (q8)",
+      "repo": "litert-community/Qwen2.5-1.5B-Instruct",
+      "file": "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+      "bytes": 1597913616,
+      "gated": false,
+      "note": "MediaPipe. Open, no login needed."
+    },
+    {
+      "id": "gemma3n-e2b",
+      "title": "Gemma 3n E2B (int4) · best Hindi",
+      "repo": "google/gemma-3n-E2B-it-litert-preview",
+      "file": "gemma-3n-E2B-it-int4.task",
+      "bytes": 3136226711,
+      "gated": true,
+      "note": "MediaPipe. Needs token + licence (manual approval). Big: Wi-Fi only."
+    }
+  ]
+}

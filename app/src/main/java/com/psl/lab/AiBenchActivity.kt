@@ -24,13 +24,15 @@ import android.widget.Spinner
 import android.widget.TextView
 import com.psl.lab.ai.Decision
 import com.psl.lab.ai.DownloadResult
+import com.psl.lab.ai.Engines
 import com.psl.lab.ai.FactSheet
+import com.psl.lab.ai.LiteRtLmEngine
 import com.psl.lab.ai.LlmEngine
-import com.psl.lab.ai.MediaPipeEngine
-import com.psl.lab.ai.ModelCatalog
+import com.psl.lab.ai.ModelConfig
 import com.psl.lab.ai.ModelDownloader
 import com.psl.lab.ai.ModelSpec
 import com.psl.lab.ai.Prompts
+import com.psl.lab.ai.Runtime
 import com.psl.lab.ai.ToolCallValidator
 import com.psl.lab.metrics.DeviceMetrics
 import java.io.File
@@ -44,13 +46,17 @@ class AiBenchActivity : Activity() {
     private companion object {
         const val REQ_MODEL = 42
         const val PREF_TOKEN = "hf_token"
-        val MODEL_EXTS = setOf("task", "bin", "litertlm")
+        const val PREF_MODEL_ID = "model_id"
+        val MODEL_EXTS = Runtime.EXTENSIONS
     }
 
     private val exec = Executors.newSingleThreadExecutor()
     private var engine: LlmEngine? = null
     private lateinit var metrics: DeviceMetrics
     private lateinit var downloader: ModelDownloader
+    private lateinit var config: ModelConfig
+    private lateinit var configInfo: TextView
+    private lateinit var runtimeInfo: TextView
     private lateinit var catalogSpinner: Spinner
     private lateinit var catalogInfo: TextView
     private lateinit var tokenBox: EditText
@@ -74,6 +80,7 @@ class AiBenchActivity : Activity() {
         val p = Ui.page(this, "AI bench (on-device)")
 
         p.addView(Ui.text(this, "1 · Get a model (one-time download, then works in airplane mode)", 16f, Ui.ACCENT, bold = true))
+        configInfo = Ui.text(this, "", 11f, Ui.DIM); p.addView(configInfo)
         catalogSpinner = Spinner(this); p.addView(catalogSpinner)
         catalogInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(catalogInfo)
         tokenBox = EditText(this).apply {
@@ -92,21 +99,61 @@ class AiBenchActivity : Activity() {
 
         p.addView(Ui.text(this, "2 · Load and benchmark", 16f, Ui.ACCENT, bold = true))
         spinner = Spinner(this); p.addView(spinner)
+        runtimeInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(runtimeInfo)
         gpu = CheckBox(this).apply { text = "Use GPU backend"; setTextColor(Ui.FG); isChecked = true }; p.addView(gpu)
         template = CheckBox(this).apply {
-            text = "Wrap prompt in Gemma chat template (turn off if the .task already applies it)"
+            text = "Wrap prompt in Gemma chat template (MediaPipe only; LiteRT-LM applies the model's own template)"
             setTextColor(Ui.FG); isChecked = false
         }
         p.addView(template)
-        p.addView(Ui.row(this, Ui.button(this, "Refresh") { refreshModels() }, Ui.button(this, "Load") { load() }, Ui.button(this, "Unload") { unload() }))
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = onModelFileSelected()
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        p.addView(Ui.row(this, Ui.button(this, "Refresh") { refreshModels(); reloadConfig() }, Ui.button(this, "Load") { load() }, Ui.button(this, "Unload") { unload() }))
         p.addView(Ui.row(this, Ui.button(this, "Explain EN") { run("explain_en") }, Ui.button(this, "Explain HI") { run("explain_hi") }))
         p.addView(Ui.row(this, Ui.button(this, "Decide JSON EN") { run("json_en") }, Ui.button(this, "Decide JSON HI") { run("json_hi") }))
         p.addView(Ui.button(this, "Run all 4 tests") { listOf("explain_en", "explain_hi", "json_en", "json_hi").forEach { run(it) } })
         status = Ui.text(this, "No model loaded.", 15f, Ui.ACCENT, bold = true); p.addView(status)
         stats = Ui.text(this, "", 13f, Ui.WARN, mono = true); p.addView(stats)
         output = Ui.text(this, "", 15f); p.addView(output)
+        loadConfig()
         refreshModels()
         setupCatalog()
+    }
+
+    // ---------------- model list (assets/models.json, or an override on the phone) ----------------
+
+    private fun configOverride() = File(getExternalFilesDir(null), ModelConfig.FILE_NAME)
+
+    private fun loadConfig() {
+        config = ModelConfig.load({ assets.open(ModelConfig.FILE_NAME).bufferedReader().use { it.readText() } }, configOverride())
+        configInfo.text = buildString {
+            append("Model list: ")
+            append(if (config.source == "built-in") "built-in (assets/models.json)" else config.source)
+            append(" · ${config.models.size} models")
+            config.warning?.let { append("\n⚠ $it") }
+        }
+        configInfo.setTextColor(if (config.warning != null) Ui.WARN else Ui.DIM)
+    }
+
+    private fun reloadConfig() {
+        loadConfig()
+        setupCatalog()
+    }
+
+    /** Shows which runtime will open the chosen file and applies the backend / template the config asks for. */
+    private fun onModelFileSelected() {
+        val f = models.getOrNull(spinner.selectedItemPosition) ?: run { runtimeInfo.text = ""; return }
+        val rt = Runtime.forFileName(f.name)
+        val spec = config.byFileName(f.name)
+        if (spec != null) {
+            gpu.isChecked = spec.backend == "gpu"
+            template.isChecked = spec.chatTemplate == "gemma"
+        }
+        template.isEnabled = rt == Runtime.MEDIAPIPE
+        if (rt != Runtime.MEDIAPIPE) template.isChecked = false
+        runtimeInfo.text = "Runtime: ${rt?.label ?: "unknown"}" + (spec?.let { " · ${it.title}" } ?: " · not in model list")
     }
 
     // ---------------- in-app model download ----------------
@@ -114,21 +161,27 @@ class AiBenchActivity : Activity() {
     private fun prefs() = getSharedPreferences("psl", MODE_PRIVATE)
 
     private fun setupCatalog() {
+        val all = config.models
         catalogSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            ModelCatalog.ALL.map { "%s (%.0f MB)".format(it.title, it.approxBytes / 1e6) })
-        val firstInstalled = ModelCatalog.ALL.indexOfFirst { downloader.installed(it) != null }
-        catalogSpinner.setSelection(if (firstInstalled >= 0) firstInstalled else 0)
+            all.map { "%s (%s, %s)".format(it.title, it.runtime?.label ?: "?", if (it.approxBytes > 0) "%.0f MB".format(it.approxBytes / 1e6) else "size ?") })
+        val chosen = config.byId(prefs().getString(PREF_MODEL_ID, null)) ?: config.default
+        catalogSpinner.setSelection(all.indexOf(chosen).coerceAtLeast(0))
         catalogSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateCatalogInfo()
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                prefs().edit().putString(PREF_MODEL_ID, selectedSpec().id).apply()
+                updateCatalogInfo()
+                downloader.installed(selectedSpec())?.let { selectModel(it.name) }
+            }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         updateCatalogInfo()
-        if (ModelCatalog.ALL.none { downloader.installed(it) != null } && models.isEmpty()) {
+        downloader.installed(selectedSpec())?.let { selectModel(it.name) }
+        if (all.none { downloader.installed(it) != null } && models.isEmpty()) {
             status.text = "No model on this phone yet. Pick one above and tap Download (needs internet once)."
         }
     }
 
-    private fun selectedSpec(): ModelSpec = ModelCatalog.ALL[catalogSpinner.selectedItemPosition.coerceIn(0, ModelCatalog.ALL.size - 1)]
+    private fun selectedSpec(): ModelSpec = config.models[catalogSpinner.selectedItemPosition.coerceIn(0, config.models.size - 1)]
 
     private fun updateCatalogInfo() {
         val s = selectedSpec()
@@ -137,7 +190,7 @@ class AiBenchActivity : Activity() {
             downloader.partialBytes(s) > 0 -> "⏸ Partly downloaded (%.0f MB) — Download will resume.".format(downloader.partialBytes(s) / 1e6)
             else -> "Not downloaded."
         }
-        catalogInfo.text = "$state\n${s.note}" + if (s.gated) "\nAccept licence at ${s.pageUrl}" else ""
+        catalogInfo.text = "$state\nRuntime: ${s.runtime?.label ?: "?"} · ${s.backend.uppercase()} · ${s.note}" + if (s.gated) "\nAccept licence at ${s.pageUrl}" else ""
         tokenBox.visibility = if (s.gated) View.VISIBLE else View.GONE
         downloadBtn.isEnabled = downloadThread == null
     }
@@ -238,6 +291,7 @@ class AiBenchActivity : Activity() {
 
     private fun selectModel(name: String) {
         spinner.setSelection(models.indexOfFirst { it.name == name }.coerceAtLeast(0))
+        onModelFileSelected()
     }
 
     private fun modelDir() = File(getExternalFilesDir(null), "models").apply { mkdirs() }
@@ -307,18 +361,21 @@ class AiBenchActivity : Activity() {
             .sortedBy { it.length() }
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             models.map { "%s  (%.0f MB)".format(it.name, it.length() / 1e6) }.ifEmpty { listOf("No models found") })
+        onModelFileSelected()
     }
 
     private fun load() {
         val f = models.getOrNull(spinner.selectedItemPosition) ?: run { status.text = "No model selected."; return }
         val useGpu = gpu.isChecked
-        status.text = "Loading ${f.name}…"
+        val rt = Runtime.forFileName(f.name)
+        status.text = "Loading ${f.name} with ${rt?.label}…" +
+            if (rt == Runtime.LITERT_LM && useGpu) "\nFirst GPU load compiles programs (can take ~1 min); later loads are faster." else ""
         exec.execute {
             engine?.close(); engine = null
             val before = metrics.snapshot()
             val t0 = SystemClock.elapsedRealtime()
             try {
-                val e = MediaPipeEngine(this, f.absolutePath, useGpu)
+                val e = Engines.open(this, f, useGpu)
                 val ms = SystemClock.elapsedRealtime() - t0
                 engine = e
                 ui {
@@ -346,10 +403,11 @@ class AiBenchActivity : Activity() {
                 "json_en" -> Prompts.decide(fact, hindiReason = false)
                 else -> Prompts.decide(fact, hindiReason = true)
             }
-            val prompt = if (template.isChecked) Prompts.gemmaChat(userPrompt) else userPrompt
+            val useTemplate = template.isChecked && e !is LiteRtLmEngine
+            val prompt = if (useTemplate) Prompts.gemmaChat(userPrompt) else userPrompt
             val promptTokens = runCatching { e.countTokens(prompt) }.getOrDefault(-1)
             val before = metrics.snapshot()
-            ui { status.text = "Running $test… (prompt $promptTokens tokens)"; output.text = "" }
+            ui { status.text = "Running $test…" + if (promptTokens > 0) " (prompt $promptTokens tokens)" else ""; output.text = "" }
 
             val lock = Object()
             var finished = false
@@ -362,7 +420,9 @@ class AiBenchActivity : Activity() {
                 },
                 onDone = { full ->
                     val tEnd = SystemClock.elapsedRealtime()
-                    val outTokens = runCatching { e.countTokens(full) }.getOrDefault(-1)
+                    val usage = e.lastUsage()
+                    val promptTokens = if (promptTokens > 0) promptTokens else usage?.prompt ?: -1
+                    val outTokens = usage?.output ?: runCatching { e.countTokens(full) }.getOrDefault(-1)
                     val ttft = if (tFirst > 0) tFirst - tStart else tEnd - tStart
                     val decodeSec = ((tEnd - (if (tFirst > 0) tFirst else tStart)) / 1000.0).coerceAtLeast(1e-3)
                     val tps = if (outTokens > 0) outTokens / decodeSec else -1.0
