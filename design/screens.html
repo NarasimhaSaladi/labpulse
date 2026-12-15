@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- LabPulse concept UI. Rendered to design/screens/*.png by .github/workflows/render-ui.yml -->
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121821; --panel2:#18202b; --line:#243041;
+    --text:#e8eef6; --muted:#8a97a8; --dim:#5d6a7b;
+    --accent:#2ee6c5; --accent2:#5aa9ff; --amber:#ffb547; --red:#ff6b6b; --green:#4ade80;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#05070a;font-family:"Inter","Noto Sans Devanagari",sans-serif;color:var(--text);padding:40px}
+  .grid{display:grid;grid-template-columns:repeat(5,390px);gap:36px}
+  .phone{width:390px;height:844px;background:var(--bg);border-radius:44px;overflow:hidden;position:relative;
+    border:1px solid #1d2632;display:flex;flex-direction:column}
+  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:14px;font-weight:600;color:#cfd8e3}
+  .status .r{display:flex;gap:8px;align-items:center;font-size:13px}
+  .plane{color:var(--accent)}
+  .bat{width:24px;height:12px;border:1.5px solid #cfd8e3;border-radius:3px;position:relative}
+  .bat::after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:70%;background:#cfd8e3;border-radius:1px}
+  .body{flex:1;padding:8px 22px 22px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+  .topbar{display:flex;align-items:center;justify-content:space-between}
+  .title{font-size:20px;font-weight:700}
+  .sub{font-size:13px;color:var(--muted)}
+  .chip{font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+  .chip.acc{color:var(--accent);border-color:#1f5c53;background:#0f2622}
+  .chip.amb{color:var(--amber);border-color:#5c4520;background:#2a2112}
+  .chip.blue{color:var(--accent2);border-color:#24456b;background:#101d2d}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+  .btn{border-radius:14px;padding:14px;font-weight:700;font-size:15px;text-align:center;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+  .btn.primary{background:var(--accent);color:#04201b;border-color:var(--accent)}
+  .row{display:flex;gap:10px;align-items:center}
+  .between{justify-content:space-between}
+  .label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:700}
+  .big{font-size:40px;font-weight:800;letter-spacing:-.02em}
+  .mono{font-family:"DejaVu Sans Mono",monospace}
+  .bar{height:6px;background:var(--panel2);border-radius:99px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .nav{height:70px;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;font-size:11px;color:var(--dim);background:#0d1218}
+  .nav div{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .nav .on{color:var(--accent)}
+  .ico{width:22px;height:22px;border-radius:7px;border:2px solid currentColor}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:22px}
+  .logo svg{display:block}
+  .lab{display:flex;gap:12px;align-items:center}
+  .labicon{width:46px;height:46px;border-radius:14px;background:#0f2622;display:flex;align-items:center;justify-content:center;flex:none}
+  .labname{font-weight:700;font-size:15.5px}
+  .soon{opacity:.45}
+  .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px}
+  .seg div{padding:6px 12px;border-radius:9px;font-size:13px;font-weight:700;color:var(--muted)}
+  .seg .on{background:var(--accent);color:#04201b}
+  .opt{padding:15px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+  .opt.sel{border-color:var(--accent);background:#0f2622;color:var(--accent)}
+  .radio{width:18px;height:18px;border-radius:50%;border:2px solid var(--dim)}
+  .opt.sel .radio{border-color:var(--accent);background:radial-gradient(var(--accent) 45%,transparent 50%)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  tr.warn td{color:var(--amber)}
+  .bubble{background:var(--panel2);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:13px 14px;font-size:14px;line-height:1.45}
+  .tool{border:1px dashed #24456b;background:#0d1826;border-radius:14px;padding:12px;font-size:12.5px}
+  .kp{display:flex;gap:8px;font-size:13.5px;line-height:1.4}
+  .ok{color:var(--green)} .no{color:var(--red)}
+  .paper{background:#f5f7fa;color:#1b2430;border-radius:12px;padding:16px;font-size:11.5px;line-height:1.45;flex:1;overflow:hidden}
+  .paper h4{font-size:14px;margin-bottom:6px}
+  .paper .sec{font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#4b5a6c;margin-top:9px;margin-bottom:3px}
+  .paper table td,.paper table th{border-bottom:1px solid #dde3ea;padding:3px 4px;font-size:10.5px;color:#1b2430}
+  .metric{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:13px}
+  .metric .v{font-size:24px;font-weight:800;margin-top:4px}
+  .metric .u{font-size:12px;color:var(--muted);font-weight:600}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stage{display:grid;grid-template-columns:105px 1fr 58px;gap:8px;align-items:center;font-size:12.5px}
+  .stage .t{color:var(--muted);text-align:right;font-family:"DejaVu Sans Mono",monospace;font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="grid" id="grid">
+
+<!-- 01 HOME -->
+<div class="phone" id="s01">
+  <div class="status"><span>9:41</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar">
+      <div class="logo"><svg width="30" height="30" viewBox="0 0 30 30"><rect width="30" height="30" rx="9" fill="#0f2622"/><path d="M4 16h5l3-7 4 13 3-9 2 3h5" stroke="#2ee6c5" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>LabPulse</div>
+      <div class="seg"><div class="on">EN</div><div>हिं</div></div>
+    </div>
+    <div class="row" style="gap:8px"><span class="chip acc">● Offline</span><span class="chip">On-device AI</span><span class="chip">No data leaves phone</span></div>
+    <div>
+      <div class="title" style="font-size:24px">Your physics practicals</div>
+      <div class="sub" style="margin-top:4px">Class 11 · CBSE / NCERT aligned</div>
+    </div>
+    <div class="card">
+      <div class="lab">
+        <div class="labicon"><svg width="26" height="26" viewBox="0 0 26 26"><line x1="13" y1="2" x2="19" y2="17" stroke="#2ee6c5" stroke-width="2"/><rect x="15" y="16" width="8" height="9" rx="2" fill="#2ee6c5"/><line x1="6" y1="2" x2="20" y2="2" stroke="#8a97a8" stroke-width="2"/></svg></div>
+        <div style="flex:1"><div class="labname">Simple Pendulum</div><div class="sub">Exp 7 · Gyroscope · ~15 min</div></div>
+      </div>
+      <div class="row between" style="margin-top:14px"><span class="chip">Last: g = 9.71 m/s²</span><div class="btn primary" style="padding:9px 18px;font-size:14px">Start</div></div>
+    </div>
+    <div class="card">
+      <div class="lab">
+        <div class="labicon" style="background:#101d2d"><svg width="26" height="26" viewBox="0 0 26 26"><path d="M2 22 L24 10" stroke="#5aa9ff" stroke-width="2.2"/><rect x="11" y="9" width="9" height="6" rx="1.5" transform="rotate(-28 15 12)" fill="#5aa9ff"/><path d="M2 22 H24" stroke="#8a97a8" stroke-width="2"/></svg></div>
+        <div style="flex:1"><div class="labname">Friction on a Slope</div><div class="sub">Exp 9 · Accelerometer · ~10 min</div></div>
+      </div>
+      <div class="row between" style="margin-top:14px"><span class="chip">Not started</span><div class="btn" style="padding:9px 18px;font-size:14px">Start</div></div>
+    </div>
+    <div class="label" style="margin-top:2px">Coming next</div>
+    <div class="card soon" style="padding:12px 16px"><div class="row between"><div><div class="labname" style="font-size:14px">Speed of Sound</div><div class="sub">Mic + speaker</div></div><span class="chip">Soon</span></div></div>
+    <div class="card soon" style="padding:12px 16px"><div class="row between"><div><div class="labname" style="font-size:14px">Light &amp; Distance · Projectile</div><div class="sub">Light sensor · Camera</div></div><span class="chip">Soon</span></div></div>
+  </div>
+  <div class="nav"><div class="on"><span class="ico"></span>Labs</div><div><span class="ico"></span>Records</div><div><span class="ico"></span>Performance</div></div>
+</div>
+
+<!-- 02 SETUP (Hindi) -->
+<div class="phone" id="s02">
+  <div class="status"><span>9:42</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Simple Pendulum</div><div class="sub">Setup · हिंदी</div></div><span class="chip acc">🔊 बोल रहा है…</span></div>
+    <div><div class="row between" style="margin-bottom:8px"><span class="label">Step 3 of 7</span><span class="sub">~2 min</span></div><div class="bar"><i style="width:43%"></i></div></div>
+    <div class="card" style="display:flex;justify-content:center;padding:18px">
+      <svg width="300" height="250" viewBox="0 0 300 250">
+        <rect x="40" y="16" width="220" height="10" rx="4" fill="#243041"/>
+        <line x1="150" y1="26" x2="150" y2="170" stroke="#e8eef6" stroke-width="2"/>
+        <line x1="150" y1="26" x2="110" y2="60" stroke="#e8eef6" stroke-width="1.5" opacity=".5"/>
+        <line x1="150" y1="26" x2="190" y2="60" stroke="#e8eef6" stroke-width="1.5" opacity=".5"/>
+        <rect x="128" y="170" width="44" height="70" rx="9" fill="#18202b" stroke="#2ee6c5" stroke-width="2"/>
+        <rect x="134" y="178" width="32" height="54" rx="5" fill="#0f2622"/>
+        <circle cx="150" cy="205" r="3.5" fill="#ffb547"/>
+        <line x1="222" y1="26" x2="222" y2="170" stroke="#2ee6c5" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <path d="M216 32 L222 26 L228 32 M216 164 L222 170 L228 164" stroke="#2ee6c5" stroke-width="1.5" fill="none"/>
+        <text x="232" y="104" fill="#2ee6c5" font-size="15" font-weight="700" font-family="Inter">60 cm</text>
+        <text x="184" y="209" fill="#ffb547" font-size="11" font-family="Inter">centre +8 cm</text>
+        <text x="40" y="58" fill="#8a97a8" font-size="11" font-family="Inter">V-shaped hang</text>
+      </svg>
+    </div>
+    <div class="card" style="font-size:17px;line-height:1.55;font-weight:500">
+      फ़ोन को पाउच में रखें और <b style="color:var(--accent)">string</b> को knot से फ़ोन के ऊपर तक <b style="color:var(--accent)">60 cm</b> रखें।
+      <div class="sub" style="margin-top:8px;font-size:13px">App automatically adds half the phone's height to measure to its centre.</div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="row" style="gap:10px">
+      <div class="btn" style="flex:1">← Back</div>
+      <div class="btn" style="flex:1">↻ Repeat</div>
+      <div class="btn primary" style="flex:1.4">Done ✓</div>
+    </div>
+  </div>
+</div>
+
+<!-- 03 PREDICT -->
+<div class="phone" id="s03">
+  <div class="status"><span>9:44</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Predict first</div><div class="sub">Before you measure</div></div><span class="chip blue">2 questions</span></div>
+    <div class="card" style="font-size:17px;font-weight:600;line-height:1.45">If you make the string longer, the time period will…</div>
+    <div class="opt sel">Increase <span class="radio"></span></div>
+    <div class="opt">Decrease <span class="radio"></span></div>
+    <div class="opt">Stay the same <span class="radio"></span></div>
+    <div class="card" style="margin-top:6px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:12px">Your guess for g in Bengaluru</div>
+      <div class="row between"><span class="sub">9.0</span><span class="big" style="font-size:28px;color:var(--accent)">9.8 <span class="sub">m/s²</span></span><span class="sub">10.5</span></div>
+      <div class="bar" style="margin-top:10px;height:8px"><i style="width:53%"></i></div>
+    </div>
+    <div class="sub" style="text-align:center;line-height:1.5">We'll compare your prediction with your own measurement after the experiment.</div>
+    <div style="flex:1"></div>
+    <div class="btn primary">Lock prediction</div>
+  </div>
+</div>
+
+<!-- 04 MEASURE -->
+<div class="phone" id="s04">
+  <div class="status"><span>9:47</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Measuring</div><div class="sub">Length 2 of 4 · string 60 cm</div></div><span class="chip acc">● REC</span></div>
+    <div class="card" style="padding:12px 16px;background:#0f2622;border-color:#1f5c53"><div class="row" style="gap:10px;font-size:14px;font-weight:600;color:var(--accent)">🙌 Hands-free · release detected · auto-stops when the swing ends</div></div>
+    <div class="card" style="padding:14px 10px">
+      <div class="row between" style="padding:0 6px 6px"><span class="label">Gyroscope · angular velocity</span><span class="sub mono">100 Hz</span></div>
+      <svg width="350" height="190" viewBox="0 0 350 190" id="wave"></svg>
+    </div>
+    <div class="g2">
+      <div class="metric"><div class="label">Period</div><div class="v">1.66<span class="u"> s</span></div></div>
+      <div class="metric"><div class="label">Swings</div><div class="v">12</div></div>
+      <div class="metric"><div class="label">Amplitude</div><div class="v">9°</div></div>
+      <div class="metric"><div class="label">Time</div><div class="v">0:19</div></div>
+    </div>
+    <div class="card" style="padding:12px 16px"><div class="row" style="gap:10px;font-size:13.5px"><span class="ok">✓</span><span>Swing angle OK (9° &lt; 15° small-angle limit)</span></div></div>
+  </div>
+</div>
+
+<!-- 05 RESULTS -->
+<div class="phone" id="s05">
+  <div class="status"><span>9:55</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Results</div><div class="sub">Computed by code, not AI</div></div><span class="chip">4 lengths</span></div>
+    <div class="card">
+      <div class="label">Acceleration due to gravity</div>
+      <div class="row" style="align-items:flex-end;gap:10px;margin-top:4px"><span class="big">9.71</span><span class="sub" style="margin-bottom:8px">m/s²</span></div>
+      <div class="row" style="gap:8px;margin-top:6px"><span class="chip">Expected 9.78</span><span class="chip acc">Error −0.7%</span><span class="chip blue">You guessed 9.8</span></div>
+    </div>
+    <div class="card" style="padding:12px 10px">
+      <div class="row between" style="padding:0 6px"><span class="label">Length vs Period²</span><span class="sub">slope → g</span></div>
+      <svg width="350" height="168" viewBox="0 0 350 168" id="ltg"></svg>
+    </div>
+    <div class="card" style="padding:8px 12px">
+      <table>
+        <tr><th>Trial</th><th>L (cm)</th><th>T (s)</th><th>Check</th></tr>
+        <tr><td>1</td><td>48</td><td>1.40</td><td class="ok">✓</td></tr>
+        <tr><td>2</td><td>68</td><td>1.67</td><td class="ok">✓</td></tr>
+        <tr class="warn"><td>3</td><td>88</td><td>1.94</td><td>⚠ 18° swing</td></tr>
+        <tr><td>4</td><td>108</td><td>2.10</td><td class="ok">✓</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 06 AI PARTNER -->
+<div class="phone" id="s06">
+  <div class="status"><span>9:56</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">AI lab partner</div><div class="sub">Runs on this phone</div></div><span class="chip acc">⚡ 41 tok/s</span></div>
+    <div class="tool">
+      <div class="row between"><span class="label" style="color:var(--accent2)">AI decision · tool call</span><span class="ok" style="font-size:12px;font-weight:700">✓ validated</span></div>
+      <div class="mono" style="margin-top:8px;color:#cfe3ff;font-size:12.5px">repeat_trial(trial="T3",<br>&nbsp;&nbsp;reason="ANGLE_TOO_LARGE")</div>
+    </div>
+    <div class="bubble">Trial 3 swung to <b>18°</b>, past the 15° small-angle limit, so its period came out a little long. Let's redo it with a gentler release.</div>
+    <div class="btn primary" style="padding:12px">↻ Redo trial 3</div>
+    <div class="bubble">Before I explain: you predicted a longer string swings <b>slower</b>. Look at your graph — were you right? Why?</div>
+    <div class="row" style="gap:8px"><div class="opt" style="flex:1;padding:11px;font-size:13.5px;justify-content:center">Yes, T grew with L</div><div class="opt" style="flex:1;padding:11px;font-size:13.5px;justify-content:center">🎤 Answer</div></div>
+    <div class="card" style="padding:12px 14px;margin-top:auto">
+      <div class="label" style="margin-bottom:8px">Action log</div>
+      <div class="mono" style="font-size:11px;color:var(--muted);line-height:1.7">09:55:41 fact_sheet built (4 lengths)<br>09:55:42 repeat_trial(T3) ✓ schema ok<br>09:55:43 numbers checked against sheet ✓</div>
+    </div>
+  </div>
+</div>
+
+<!-- 07 VIVA -->
+<div class="phone" id="s07">
+  <div class="status"><span>10:04</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Viva practice</div><div class="sub">Question 2 of 6</div></div><span class="chip blue">Graded on-device</span></div>
+    <div class="bar"><i style="width:33%;background:var(--accent2)"></i></div>
+    <div class="card" style="font-size:17px;font-weight:600;line-height:1.45">Why doesn't the mass of the bob change the time period?</div>
+    <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px">
+      <div style="width:76px;height:76px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 10px #0f2622,0 0 0 20px #0b1a18">
+        <svg width="28" height="34" viewBox="0 0 28 34"><rect x="8" y="1" width="12" height="20" rx="6" fill="#04201b"/><path d="M3 15c0 6 5 10 11 10s11-4 11-10M14 25v7" stroke="#04201b" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+      </div>
+      <div class="sub">Listening… (offline, Hindi or English)</div>
+      <div class="sub" style="color:var(--accent2)">or type your answer</div>
+    </div>
+    <div class="card">
+      <div class="label" style="margin-bottom:10px">Feedback · graded on key points</div>
+      <div class="kp"><span class="ok">✓</span>Period depends only on length and g</div>
+      <div class="kp" style="margin-top:7px"><span class="ok">✓</span>Mass cancels out in the equation of motion</div>
+      <div class="kp" style="margin-top:7px"><span class="no">✗</span><span>Mention: true only for small angles</span></div>
+    </div>
+    <div class="card" style="padding:11px 14px"><div class="row" style="gap:8px;font-size:13px"><span class="chip amb">From your data</span><span class="sub">Up next: “Why was trial 3 longer?”</span></div></div>
+  </div>
+</div>
+
+<!-- 08 RECORD -->
+<div class="phone" id="s08">
+  <div class="status"><span>10:11</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Lab record</div><div class="sub">Generated from your measurements</div></div><span class="chip acc">PDF</span></div>
+    <div class="paper">
+      <h4>Experiment 7 — Simple Pendulum</h4>
+      <div style="color:#4b5a6c">Class 11 · Physics · 15 Dec 2026</div>
+      <div class="sec">Aim</div>
+      <div>To plot the L–T² graph and find g and the effective length of the seconds pendulum.</div>
+      <div class="sec">Apparatus</div>
+      <div>Smartphone (gyroscope), string, pouch, metre scale.</div>
+      <div class="sec">Observation table</div>
+      <table><tr><th>L (cm)</th><th>T (s)</th><th>T² (s²)</th></tr><tr><td>48</td><td>1.40</td><td>1.96</td></tr><tr><td>68</td><td>1.67</td><td>2.79</td></tr><tr><td>88</td><td>1.89</td><td>3.57</td></tr><tr><td>108</td><td>2.10</td><td>4.41</td></tr></table>
+      <div class="sec">Result</div>
+      <div><b>g = 9.71 m/s²</b> (error −0.7%) · seconds pendulum L ≈ 98 cm</div>
+      <div class="sec">Error analysis</div>
+      <div>Trial 3 repeated (swing 18° &gt; 15°). Phone treated as a point mass; small physical-pendulum effect.</div>
+      <div class="sec">Precautions</div>
+      <div>Small swings (&lt;15°); measure to the phone's centre; avoid twisting.</div>
+      <div class="sec">Viva</div>
+      <div>5 / 6 key points</div>
+    </div>
+    <div class="row" style="gap:10px"><div class="btn" style="flex:1">Share</div><div class="btn primary" style="flex:1.4">Export PDF</div></div>
+  </div>
+</div>
+
+<!-- 09 FRICTION -->
+<div class="phone" id="s09">
+  <div class="status"><span>10:20</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Friction on a Slope</div><div class="sub">Trial 3 of 5 · surface: no case</div></div><span class="chip acc">● REC</span></div>
+    <div class="seg" style="align-self:flex-start"><div>With case</div><div class="on">Without case</div><div>+ Coins</div></div>
+    <div class="card" style="display:flex;flex-direction:column;align-items:center;padding:18px 10px">
+      <svg width="320" height="210" viewBox="0 0 320 210">
+        <path d="M30 180 A130 130 0 0 1 290 180" stroke="#243041" stroke-width="14" fill="none" stroke-linecap="round"/>
+        <path d="M30 180 A130 130 0 0 1 77 80" stroke="#5aa9ff" stroke-width="14" fill="none" stroke-linecap="round"/>
+        <line x1="40" y1="186" x2="232" y2="98" stroke="#e8eef6" stroke-width="5" stroke-linecap="round"/>
+        <rect x="120" y="128" width="54" height="22" rx="5" transform="rotate(-24.6 147 139)" fill="#18202b" stroke="#2ee6c5" stroke-width="2"/>
+        <text x="160" y="200" text-anchor="middle" fill="#e8eef6" font-size="34" font-weight="800" font-family="Inter">24.6°</text>
+        <text x="40" y="206" fill="#8a97a8" font-size="11" font-family="Inter">0°</text>
+        <text x="262" y="206" fill="#8a97a8" font-size="11" font-family="Inter">90°</text>
+      </svg>
+      <div class="chip amb" style="margin-top:4px">Slip detected → angle locked</div>
+    </div>
+    <div class="card">
+      <div class="label">Coefficient of static friction</div>
+      <div class="row between" style="margin-top:6px"><span class="big" style="font-size:34px">μ = 0.46</span><span class="sub mono">tan(24.6°)</span></div>
+      <div class="sub" style="margin-top:6px">Mean of 3 trials · spread ±0.02</div>
+    </div>
+    <div class="card" style="padding:12px 16px"><div class="row" style="gap:10px;font-size:13.5px"><span style="color:var(--amber)">⚠</span><span>Trial 2 tilted too fast — lift the board slowly and redo</span></div></div>
+  </div>
+</div>
+
+<!-- 10 PERFORMANCE -->
+<div class="phone" id="s10">
+  <div class="status"><span>10:24</span><span class="r"><span class="plane">✈</span><span class="bat"></span></span></div>
+  <div class="body">
+    <div class="topbar"><div><div class="title">Performance</div><div class="sub">On-device AI, measured live</div></div><span class="chip acc">Offline ✓</span></div>
+    <div class="card" style="padding:14px 16px">
+      <div class="row between"><div><div class="label">Active model</div><div style="font-weight:700;font-size:16px;margin-top:4px">Large tier · INT4 · GPU</div></div><span class="chip blue">Loaded on demand</span></div>
+      <div class="sub" style="margin-top:8px;line-height:1.5">Switches to the small tier when battery is low or the phone runs warm.</div>
+    </div>
+    <div class="g2">
+      <div class="metric"><div class="label">Tokens / sec</div><div class="v">41</div></div>
+      <div class="metric"><div class="label">Time to 1st token</div><div class="v">0.42<span class="u"> s</span></div></div>
+      <div class="metric"><div class="label">Battery (projected)</div><div class="v">6<span class="u"> %/hr</span></div></div>
+      <div class="metric"><div class="label">Thermal</div><div class="v" style="color:var(--green)">Nominal</div></div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="label" style="margin-bottom:10px">AI pipeline · per stage</div>
+      <div class="stage"><span>Sensors → math</span><div class="bar"><i style="width:3%"></i></div><span class="t">3 ms</span></div>
+      <div class="stage" style="margin-top:8px"><span>Speech → text</span><div class="bar"><i style="width:30%;background:var(--accent2)"></i></div><span class="t">610 ms</span></div>
+      <div class="stage" style="margin-top:8px"><span>Language model</span><div class="bar"><i style="width:88%"></i></div><span class="t">1.9 s</span></div>
+      <div class="stage" style="margin-top:8px"><span>Number check</span><div class="bar"><i style="width:2%"></i></div><span class="t">2 ms</span></div>
+      <div class="stage" style="margin-top:8px"><span>Text → speech</span><div class="bar"><i style="width:14%;background:var(--accent2)"></i></div><span class="t">280 ms</span></div>
+    </div>
+    <div class="card" style="padding:12px 16px">
+      <div class="label" style="margin-bottom:8px">Model switch log</div>
+      <div class="mono" style="font-size:11px;color:var(--muted);line-height:1.7">10:02 large → small · thermal moderate<br>10:09 small → large · cooled down</div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+// damped gyroscope waveform
+(function(){
+  const s=document.getElementById('wave'); let d='';
+  for(let x=0;x<=350;x++){const t=x/350*7.5;const y=95-70*Math.exp(-0.12*t)*Math.sin(2*Math.PI*t/1.66);d+=(x?'L':'M')+x+' '+y.toFixed(1)}
+  s.innerHTML='<line x1="0" y1="95" x2="350" y2="95" stroke="#243041"/><path d="'+d+'" stroke="#2ee6c5" stroke-width="2.5" fill="none"/>';
+})();
+// L vs T^2 graph
+(function(){
+  const s=document.getElementById('ltg');
+  const pts=[[1.96,48],[2.79,68],[3.95,88],[3.57,88],[4.41,108]];
+  const X=t=>30+(t-1.5)/3.3*300, Y=l=>150-(l-30)/90*135;
+  let h='<line x1="30" y1="150" x2="340" y2="150" stroke="#243041"/><line x1="30" y1="10" x2="30" y2="150" stroke="#243041"/>';
+  h+='<line x1="'+X(1.7)+'" y1="'+Y(1.7*24.6)+'" x2="'+X(4.7)+'" y2="'+Y(4.7*24.6)+'" stroke="#5aa9ff" stroke-width="2" stroke-dasharray="5 4"/>';
+  pts.forEach((p,i)=>{const warn=i===2;h+='<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="6" fill="'+(warn?'none':'#2ee6c5')+'" stroke="'+(warn?'#ffb547':'#2ee6c5')+'" stroke-width="2"/>';});
+  h+='<text x="338" y="164" text-anchor="end" fill="#5d6a7b" font-size="11" font-family="Inter">T² (s²)</text><text x="36" y="20" fill="#5d6a7b" font-size="11" font-family="Inter">L (cm)</text>';
+  h+='<text x="'+(X(3.95)+10)+'" y="'+(Y(88)+4)+'" fill="#ffb547" font-size="11" font-family="Inter">trial 3</text>';
+  s.innerHTML=h;
+})();
+</script>
+</body>
+</html>
