@@ -126,6 +126,11 @@ class AiBenchActivity : Activity() {
         stats = Ui.text(this, "", 13f, Ui.WARN, mono = true); p.addView(stats)
         output = Ui.text(this, "", 15f); p.addView(output)
 
+        p.addView(Ui.section(this, "Models on this phone"))
+        storageInfo = Ui.text(this, "", 12f, mono = true); p.addView(storageInfo)
+        p.addView(Ui.text(this, "Models on this phone are stored in a folder that Android hides from the Files app (Android 11+), so check them here. " +
+            "A ✅ verified file means the download is complete.", 11f, Ui.DIM))
+
         val dev = Ui.collapsible(this, p, "Advanced and speed tests")
         dev.addView(Ui.text(this, "Choose or download a model", 14f, Ui.ACCENT, bold = true))
         dev.addView(catalogSpinner)
@@ -133,8 +138,7 @@ class AiBenchActivity : Activity() {
         dev.addView(tokenBox)
         dev.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }))
         configInfo = Ui.text(this, "", 11f, Ui.DIM); dev.addView(configInfo)
-        dev.addView(Ui.text(this, "Models on this phone", 14f, Ui.ACCENT, bold = true))
-        storageInfo = Ui.text(this, "", 12f, mono = true); dev.addView(storageInfo)
+        dev.addView(Ui.text(this, "Check and manage models", 14f, Ui.ACCENT, bold = true))
         dev.addView(Ui.row(this,
             Ui.button(this, "Verify (SHA-256)") { verifySelected() },
             Ui.button(this, "Re-scan") { refreshModels() },
