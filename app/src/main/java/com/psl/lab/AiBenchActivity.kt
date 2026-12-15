@@ -104,7 +104,7 @@ class AiBenchActivity : Activity() {
         p.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
         p.addView(progress)
-
+        status = Ui.text(this, "No model loaded.", 16f, Ui.ACCENT, bold = true); p.addView(status)
         p.addView(Ui.section(this, "Step 2 · Turn it on"))
         spinner = Spinner(this).apply { visibility = View.GONE }
         p.addView(spinner)
@@ -120,7 +120,6 @@ class AiBenchActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         p.addView(Ui.button(this, "Load AI") { load() })
-        status = Ui.text(this, "No model loaded.", 15f, Ui.ACCENT, bold = true); p.addView(status)
         stats = Ui.text(this, "", 13f, Ui.WARN, mono = true); p.addView(stats)
         output = Ui.text(this, "", 15f); p.addView(output)
 

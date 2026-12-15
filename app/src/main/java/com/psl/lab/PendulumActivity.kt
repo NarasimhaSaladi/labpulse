@@ -168,9 +168,10 @@ class PendulumActivity : Activity(), SensorEventListener {
         val s = Sample((e.timestamp - t0Ns) / 1e9, e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble())
         if (detector.onSample(s)) when (detector.state) {
             SwingDetector.State.READY -> setStatus("Release now.")
-            SwingDetector.State.RECORDING -> setStatus("Swinging detected. Recording…")
+            SwingDetector.State.RECORDING -> status.text = "Movement detected… checking for a real swing."
+            SwingDetector.State.SWINGING -> setStatus("Swinging detected. Recording…")
+            SwingDetector.State.WAIT_STILL -> setStatus("That was not a steady swing. Hold the phone still, then release it.")
             SwingDetector.State.DONE -> { running = false; finishTrial(ArrayList(detector.recorded)) }
-            else -> Unit
         }
     }
 

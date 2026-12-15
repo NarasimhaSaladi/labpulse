@@ -69,6 +69,17 @@ class PhysicsTest {
         assertNotNull(PendulumAnalyzer.analyze(d.recorded, 0.68))
     }
 
+    @Test fun handJoltIsNotASwing() {
+        val d = SwingDetector()
+        var t = 0.0
+        repeat(300) { d.onSample(Sample(t, 0.01, 0.0, 0.0)); t += 0.005 }
+        assertEquals(SwingDetector.State.READY, d.state)
+        repeat(100) { d.onSample(Sample(t, 0.0, 0.6, 0.0)); t += 0.005 } // one quick nudge
+        repeat(1200) { d.onSample(Sample(t, 0.01, 0.0, 0.0)); t += 0.005 } // then still
+        assertEquals(SwingDetector.State.WAIT_STILL, d.state)
+        assertTrue(d.recorded.isEmpty())
+    }
+
     @Test fun slipDetectedNearRealAngle() {
         val d = SlipDetector()
         val g = 9.81
