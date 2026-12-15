@@ -9,7 +9,7 @@ This is a minimal Android app for testing the riskiest parts of the project on a
 | **3 · Friction** | Accelerometer tilt angle; detects the slip moment and gives **μ = tan θ**, with warnings ("tilted too fast", "tilted sideways"). This is a first version: tune the thresholds with real traces. | Sat preview |
 
 Design rules followed:
-- **No INTERNET permission.** The app is offline-only.
+- **Offline after a one-time model download.** `INTERNET` is used only by the AI bench's model download. Experiments, AI and reports never use the network, and the airplane-mode demo proves this.
 - Code computes every number. The AI only sees the **Fact Sheet**, and its tool calls are validated. Invalid output falls back to the scripted flow.
 - The model runtime sits behind `ai/LlmEngine`, so it can be swapped later (MediaPipe now; llama.cpp, LiteRT-LM or NPU later).
 - Physics code (`physics/`) is pure Kotlin and unit-tested on the laptop with synthetic sensor traces.
@@ -26,8 +26,15 @@ Design rules followed:
 On the phone:
 1. Open the link in Chrome. If the repo is private, you must be logged in to GitHub.
 2. Tap the APK, allow "Install unknown apps" for Chrome, then tap **Install**.
-3. **Get the model without a laptop:** in Chrome, log in to Hugging Face, accept the Gemma licence, and download the `.task` file. Then go to the app, open **AI bench → 📥 Import model**, pick the file in Downloads, and tap **Load**. After that, switch on airplane mode.
-   The app deliberately has **no INTERNET permission** and never downloads the model itself. Judges can verify it is offline-only, and no Hugging Face token is shipped inside the APK. Don't put model files in GitHub Releases: the limit is 2 GB per file, and Gemma's licence restricts redistribution.
+3. **Get the model in the app:** open **AI bench**, pick a model, and tap **⬇ Download**. Then tap **Load**, and after that switch on airplane mode.
+   - **Already on the phone?** The download is skipped (the model shows ✅). A file checked earlier, or an imported or adb-pushed copy with the exact expected size, counts as present.
+   - **Checks before download:** internet available; a confirmation on mobile data or metered networks, and when battery is below 20% and not charging; enough free storage (model + 100 MB).
+   - **During download:** progress bar, screen stays on, **Cancel** pauses. A broken connection or closed app resumes from the `.part` file (HTTP Range), so it doesn't start over.
+   - **After download:** size and **SHA-256** are checked against Hugging Face's published hash before the file is used. A corrupted file is deleted.
+   - **Open models (no login):** Qwen 2.5 0.5B (~550 MB, default small tier) and Qwen 2.5 1.5B (~1.6 GB).
+   - **Gated Gemma models:** accept the licence on Hugging Face with your account, create a *read* token (huggingface.co/settings/tokens), and paste it into the app. The token is stored only on that phone. It is never in the APK or repo, and is never sent to the CDN Hugging Face redirects to. A 401/403 error shows a "licence/token" message.
+   - **No internet at the venue?** Use **📥 Offline fallback: import** with a `.task` file already in Downloads, or `scripts/push-model.ps1` over USB.
+   Don't put model files in GitHub Releases: the limit is 2 GB per file, and Gemma's licence restricts redistribution.
 
 One-time setup so updates install over the old version without an uninstall: run `.\scripts\set-signing-secret.ps1` once in the repo folder. It stores this laptop's debug signing key as the repo secret `DEBUG_KEYSTORE_BASE64`, so cloud-built and laptop-built APKs share one signature.
 
@@ -37,7 +44,7 @@ One-time setup so updates install over the old version without an uninstall: run
 3. Connect the phone by USB and accept the "Allow USB debugging" prompt. Check with `adb devices`.
 
 ## Step 1 — Get a model (pick one to start)
-The model must be a MediaPipe `.task` bundle. Gemma models on Hugging Face are gated, so log in and accept the licence first.
+The model must be a MediaPipe `.task` bundle. The in-app catalog is in `ai/ModelDownloader.kt` (`ModelCatalog`), so add or remove models there. Gemma models on Hugging Face are gated, so log in and accept the licence first.
 - **Gemma 3 1B IT int4** (~550 MB), fast. Start here: `litert-community/Gemma3-1B-IT` → `gemma3-1b-it-int4.task`
 - **Gemma 3n E2B IT int4** (~3 GB). Better Hindi, slower: `google/gemma-3n-E2B-it-litert-preview` → `.task`
 - A Qwen 2.5 1.5B `.task` from `litert-community` can serve as a non-Gemma comparison.

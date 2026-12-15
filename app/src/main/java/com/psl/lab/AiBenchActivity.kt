@@ -1,19 +1,35 @@
 package com.psl.lab
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import com.psl.lab.ai.Decision
+import com.psl.lab.ai.DownloadResult
 import com.psl.lab.ai.FactSheet
 import com.psl.lab.ai.LlmEngine
 import com.psl.lab.ai.MediaPipeEngine
+import com.psl.lab.ai.ModelCatalog
+import com.psl.lab.ai.ModelDownloader
+import com.psl.lab.ai.ModelSpec
 import com.psl.lab.ai.Prompts
 import com.psl.lab.ai.ToolCallValidator
 import com.psl.lab.metrics.DeviceMetrics
@@ -27,12 +43,21 @@ import java.util.concurrent.Executors
 class AiBenchActivity : Activity() {
     private companion object {
         const val REQ_MODEL = 42
+        const val PREF_TOKEN = "hf_token"
         val MODEL_EXTS = setOf("task", "bin", "litertlm")
     }
 
     private val exec = Executors.newSingleThreadExecutor()
     private var engine: LlmEngine? = null
     private lateinit var metrics: DeviceMetrics
+    private lateinit var downloader: ModelDownloader
+    private lateinit var catalogSpinner: Spinner
+    private lateinit var catalogInfo: TextView
+    private lateinit var tokenBox: EditText
+    private lateinit var downloadBtn: Button
+    private lateinit var progress: ProgressBar
+    @Volatile private var cancelled = false
+    private var downloadThread: Thread? = null
 
     private lateinit var spinner: Spinner
     private lateinit var gpu: CheckBox
@@ -45,9 +70,27 @@ class AiBenchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         metrics = DeviceMetrics(this)
+        downloader = ModelDownloader(modelDir())
         val p = Ui.page(this, "AI bench (on-device)")
-        p.addView(Ui.text(this, "No laptop? Download a .task model in Chrome, then tap Import.\nModels live in: ${modelDir().absolutePath}", 12f, Ui.DIM))
-        p.addView(Ui.button(this, "📥 Import model from phone storage (e.g. Downloads)") { pickModel() })
+
+        p.addView(Ui.text(this, "1 · Get a model (one-time download, then works in airplane mode)", 16f, Ui.ACCENT, bold = true))
+        catalogSpinner = Spinner(this); p.addView(catalogSpinner)
+        catalogInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(catalogInfo)
+        tokenBox = EditText(this).apply {
+            hint = "Hugging Face read token (only for gated Gemma models)"
+            setTextColor(Ui.FG); setHintTextColor(Ui.DIM); isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(prefs().getString(PREF_TOKEN, ""))
+        }
+        p.addView(tokenBox)
+        downloadBtn = Ui.button(this, "⬇ Download") { startDownload() }
+        p.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }, Ui.button(this, "Delete") { deleteSelected() }))
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
+        p.addView(progress)
+        p.addView(Ui.button(this, "📥 Offline fallback: import a model file from phone storage") { pickModel() })
+        p.addView(Ui.text(this, "Models live in: ${modelDir().absolutePath}", 11f, Ui.DIM))
+
+        p.addView(Ui.text(this, "2 · Load and benchmark", 16f, Ui.ACCENT, bold = true))
         spinner = Spinner(this); p.addView(spinner)
         gpu = CheckBox(this).apply { text = "Use GPU backend"; setTextColor(Ui.FG); isChecked = true }; p.addView(gpu)
         template = CheckBox(this).apply {
@@ -63,6 +106,138 @@ class AiBenchActivity : Activity() {
         stats = Ui.text(this, "", 13f, Ui.WARN, mono = true); p.addView(stats)
         output = Ui.text(this, "", 15f); p.addView(output)
         refreshModels()
+        setupCatalog()
+    }
+
+    // ---------------- in-app model download ----------------
+
+    private fun prefs() = getSharedPreferences("psl", MODE_PRIVATE)
+
+    private fun setupCatalog() {
+        catalogSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            ModelCatalog.ALL.map { "%s (%.0f MB)".format(it.title, it.approxBytes / 1e6) })
+        val firstInstalled = ModelCatalog.ALL.indexOfFirst { downloader.installed(it) != null }
+        catalogSpinner.setSelection(if (firstInstalled >= 0) firstInstalled else 0)
+        catalogSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateCatalogInfo()
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        updateCatalogInfo()
+        if (ModelCatalog.ALL.none { downloader.installed(it) != null } && models.isEmpty()) {
+            status.text = "No model on this phone yet. Pick one above and tap Download (needs internet once)."
+        }
+    }
+
+    private fun selectedSpec(): ModelSpec = ModelCatalog.ALL[catalogSpinner.selectedItemPosition.coerceIn(0, ModelCatalog.ALL.size - 1)]
+
+    private fun updateCatalogInfo() {
+        val s = selectedSpec()
+        val state = when {
+            downloader.installed(s) != null -> "✅ On this phone — no download needed."
+            downloader.partialBytes(s) > 0 -> "⏸ Partly downloaded (%.0f MB) — Download will resume.".format(downloader.partialBytes(s) / 1e6)
+            else -> "Not downloaded."
+        }
+        catalogInfo.text = "$state\n${s.note}" + if (s.gated) "\nAccept licence at ${s.pageUrl}" else ""
+        tokenBox.visibility = if (s.gated) View.VISIBLE else View.GONE
+        downloadBtn.isEnabled = downloadThread == null
+    }
+
+    /** Pre-flight checks that need Android APIs; the downloader itself re-checks storage and verifies the file. */
+    private fun startDownload() {
+        if (downloadThread != null) { status.text = "A download is already running."; return }
+        val spec = selectedSpec()
+        downloader.installed(spec)?.let {
+            status.text = "${spec.fileName} is already on this phone. Skipping download."
+            selectModel(it.name); return
+        }
+        val token = tokenBox.text.toString().trim()
+        if (spec.gated && token.isEmpty()) {
+            status.text = "${spec.title} is gated: accept the licence at ${spec.pageUrl}, then paste a read token (huggingface.co/settings/tokens)."
+            return
+        }
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            status.text = "No internet connection. Turn on Wi-Fi or mobile data for this one-time download."
+            return
+        }
+        val remaining = spec.approxBytes - downloader.partialBytes(spec)
+        val warnings = mutableListOf<String>()
+        if (cm.isActiveNetworkMetered) warnings += "You are on mobile data / a metered network: about %.0f MB will be used.".format(remaining / 1e6)
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: -1
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        if (level in 0..19 && !plugged) warnings += "Battery is at $level% — plug in the charger."
+        if (warnings.isEmpty()) { runDownload(spec, token); return }
+        AlertDialog.Builder(this)
+            .setTitle("Download ${spec.title}?")
+            .setMessage(warnings.joinToString("\n\n"))
+            .setPositiveButton("Download anyway") { _, _ -> runDownload(spec, token) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun runDownload(spec: ModelSpec, token: String) {
+        if (spec.gated) prefs().edit().putString(PREF_TOKEN, token).apply()
+        cancelled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        status.text = "Connecting… keep the app open."
+        val t = Thread {
+            val r = downloader.download(spec, token.takeIf { spec.gated },
+                onProgress = { done, total ->
+                    ui {
+                        if (total > 0) progress.progress = (done * 1000 / total).toInt()
+                        status.text = if (total > 0) "Downloading %.0f / %.0f MB (%d%%)".format(done / 1e6, total / 1e6, done * 100 / total)
+                        else "Downloading %.0f MB".format(done / 1e6)
+                        if (total in 1..done) status.text = "Verifying checksum…"
+                    }
+                },
+                isCancelled = { cancelled })
+            ui {
+                downloadThread = null
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                progress.visibility = View.GONE
+                when (r) {
+                    is DownloadResult.Ready -> {
+                        refreshModels(); selectModel(r.file.name)
+                        status.text = if (r.alreadyPresent) "Already on this phone. Tap Load."
+                        else "✅ Downloaded and verified ${r.file.name}. You can go offline now. Tap Load."
+                    }
+                    is DownloadResult.Failed -> status.text = "❌ ${r.reason}"
+                    DownloadResult.Cancelled -> status.text = "Download paused. Tap Download to resume."
+                }
+                updateCatalogInfo()
+            }
+        }
+        downloadThread = t
+        updateCatalogInfo()
+        t.start()
+    }
+
+    private fun cancelDownload() {
+        if (downloadThread == null) status.text = "No download running." else cancelled = true
+    }
+
+    private fun deleteSelected() {
+        val spec = selectedSpec()
+        if (downloadThread != null) { status.text = "Cancel the download first."; return }
+        AlertDialog.Builder(this)
+            .setMessage("Delete ${spec.fileName} (and any partial download) from this phone?")
+            .setPositiveButton("Delete") { _, _ ->
+                exec.execute {
+                    if (engine?.description?.contains(spec.fileName) == true) { engine?.close(); engine = null }
+                    downloader.delete(spec)
+                    ui { refreshModels(); updateCatalogInfo(); status.text = "Deleted ${spec.fileName}." }
+                }
+            }
+            .setNegativeButton("Keep", null)
+            .show()
+    }
+
+    private fun selectModel(name: String) {
+        spinner.setSelection(models.indexOfFirst { it.name == name }.coerceAtLeast(0))
     }
 
     private fun modelDir() = File(getExternalFilesDir(null), "models").apply { mkdirs() }
@@ -232,6 +407,7 @@ class AiBenchActivity : Activity() {
     private fun ui(block: () -> Unit) = runOnUiThread(block)
 
     override fun onDestroy() {
+        cancelled = true // the .part file is kept, so the next Download resumes
         exec.execute { engine?.close(); engine = null }
         exec.shutdown()
         super.onDestroy()

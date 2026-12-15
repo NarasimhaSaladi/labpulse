@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Deliberately NO INTERNET permission: the app is offline-only and judges can verify it. -->
+    <!-- INTERNET is used ONLY for the one-time model download in the AI bench. Experiments, AI and
+         reports never touch the network: after the download everything works in airplane mode. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
 
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="true" />
@@ -26,6 +29,7 @@
         </activity>
         <activity android:name=".PendulumActivity" android:screenOrientation="portrait" />
         <activity android:name=".FrictionActivity" android:screenOrientation="portrait" />
-        <activity android:name=".AiBenchActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AiBenchActivity" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
     </application>
 </manifest>
