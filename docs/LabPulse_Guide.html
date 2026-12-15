@@ -140,7 +140,7 @@
   <tr><td>05</td><td>Results</td><td><span class="badge b-part">Partial</span></td><td>g, corrected g, % error vs 9.78, period ± spread, amplitude, warnings, observation table, <b>L–T² fit</b> (slope, r², g from graph, seconds-pendulum length)</td><td>Drawn L–T² graph, per-trial ✓/⚠ column, prediction chip</td></tr>
   <tr><td>06</td><td>AI lab partner</td><td><span class="badge b-part">Partial</span></td><td>AI bench: model runs on the phone; Explain EN/HI; <b>Decide JSON</b> → schema-validated <code>repeat_trial</code>/<code>proceed</code> with fallback; uses the last real pendulum trial</td><td>Wire into the experiment flow, "Redo trial" button, on-screen action log, Socratic follow-up</td></tr>
   <tr><td>07</td><td>Viva practice</td><td><span class="badge b-plan">Planned</span></td><td>Microphone + Hindi/English voice availability is already checked</td><td>Question bank with key points, AI pick + grading, speech-to-text, typed fallback</td></tr>
-  <tr><td>08</td><td>Lab record</td><td><span class="badge b-plan">Planned</span></td><td>All data needed is already produced (table, fit, warnings)</td><td>PDF via Android's built-in <code>PdfDocument</code>, Share / Export</td></tr>
+  <tr><td>08</td><td>Lab record</td><td><span class="badge b-part">Pendulum built</span></td><td>A4 PDF + JSON: observation table, Δg, L–T² graph, result, AI discussion (schema-checked JSON), precautions; Open / Share; copy in Download/LabPulse</td><td>Friction record, viva summary section</td></tr>
   <tr><td>09</td><td>Friction on a slope</td><td><span class="badge b-done">Working</span></td><td>Live tilt, <b>auto slip detection</b>, θ and μ = tan θ, per-trial list + mean, "tilted too fast / sideways" warnings, trace saved</td><td>Case / no case / + coins selector, angle dial, spread, 5-trial flow; thresholds need tuning on real traces</td></tr>
   <tr><td>10</td><td>Performance</td><td><span class="badge b-part">Partial</span></td><td>Load time, <b>TTFT</b>, <b>tokens/sec</b>, prefill speed, battery %, temperature, current, <b>projected %/hour</b>, thermal status; everything logged to <code>bench_log.csv</code></td><td>Dedicated page, automatic model switching (battery/thermal) + switch log, pipeline stage timings, overlay</td></tr>
 </table>
@@ -343,7 +343,20 @@ warnings: Swing angle too large (22°)…</pre>
   <tr><td>Text repainted ~15×/s, not per token</td><td>Leaves the CPU/GPU to the model</td></tr>
   <tr><td>Unload the model when the app goes to the background</td><td>Frees ~2 GB so Android doesn't kill LabPulse</td></tr>
   <tr><td>Runtime's own counters for prefill/decode tok/s and TTFT</td><td>Honest performance numbers for the Performance page</td></tr>
+  <tr><td>One shared model for all screens (<code>AiSession</code>)</td><td>A model loaded in the AI bench is reused for the lab record; never two models in RAM; closed only when no screen is using it</td></tr>
 </table>
+
+<h3 style="margin-top:18px">Structured output for the lab record</h3>
+<p>The AI writes the record's discussion as JSON with a fixed schema. Code checks it before it goes into the PDF:</p>
+<pre class="mono">{"summary": "≤400 chars",
+ "error_sources": ["1–3 items, each ≤160 chars"],
+ "improvement": "≤220 chars"}</pre>
+<ul class="l">
+  <li><b>Prompt</b> shows the exact shape and the fact sheet (trials, fit, final g, % error, prediction)</li>
+  <li><b>Greedy decoding</b>, stop as soon as the <code>{…}</code> closes, cap 420 tokens (Hindi needs more)</li>
+  <li><b>Validator</b>: keys, types, lengths, and <b>every number must be in the fact sheet</b> (Devanagari digits too; "5%", "8°", "g = 10" are values and must match)</li>
+  <li><b>Fallback</b>: if anything fails, code writes the discussion from the data and the PDF says why. The PDF never contains a number the AI made up.</li>
+</ul>
 
 <!-- 8 --><h2 id="model"><span class="n">8</span>Model download and storage</h2>
 <table>
@@ -392,6 +405,7 @@ warnings: Swing angle too large (22°)…</pre>
       <li><code>traces/pendulum_60cm_…csv</code>: raw gyroscope recordings</li>
       <li><code>traces/friction_…csv</code>: raw accelerometer recordings</li>
       <li><code>bench_log.csv</code>: every AI benchmark run</li>
+      <li><code>records/LabPulse_Pendulum_…pdf</code> + <code>.json</code>: lab records (PDF also copied to <b>Download/LabPulse</b> on Android 10+)</li>
     </ul>
     <p class="muted">Uninstalling the app deletes these. To copy them to a laptop, run <code>scripts/pull-data.ps1</code>.</p>
   </div>

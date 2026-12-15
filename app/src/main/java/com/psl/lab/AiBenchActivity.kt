@@ -24,6 +24,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
+import com.psl.lab.ai.AiSession
 import com.psl.lab.ai.Decision
 import com.psl.lab.ai.DownloadResult
 import com.psl.lab.ai.Engines
@@ -57,7 +58,8 @@ class AiBenchActivity : Activity() {
 
     private val exec = Executors.newSingleThreadExecutor()
     private val uiHandler = Handler(Looper.getMainLooper())
-    private var engine: LlmEngine? = null
+    /** Shared with the experiment screens (one model in RAM for the whole app). */
+    private val engine: LlmEngine? get() = AiSession.engine
     private lateinit var metrics: DeviceMetrics
     private lateinit var downloader: ModelDownloader
     private lateinit var config: ModelConfig
@@ -82,6 +84,7 @@ class AiBenchActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AiSession.watchMemory(this)
         metrics = DeviceMetrics(this)
         downloader = ModelDownloader(modelDir())
         val p = Ui.page(this, "AI bench (on-device)")
@@ -314,7 +317,7 @@ class AiBenchActivity : Activity() {
             .setMessage("Delete ${spec.fileName} (and any partial download) from this phone?")
             .setPositiveButton("Delete") { _, _ ->
                 exec.execute {
-                    if (engine?.description?.contains(spec.fileName) == true) { engine?.close(); engine = null }
+                    if (engine?.description?.contains(spec.fileName) == true) AiSession.unloadBlocking()
                     downloader.delete(spec)
                     ui { refreshModels(); updateCatalogInfo(); status.text = "Deleted ${spec.fileName}." }
                 }
@@ -446,11 +449,12 @@ class AiBenchActivity : Activity() {
         val f = models.getOrNull(spinner.selectedItemPosition) ?: run { status.text = "No model selected."; return }
         downloader.loadBlocker(f, config.byFileName(f.name))?.let { status.text = "⛔ $it"; return }
         val useGpu = gpu.isChecked
+        val wrapGemma = template.isChecked
         val rt = Runtime.forFileName(f.name)
         status.text = "Loading ${f.name} with ${rt?.label}…" +
             if (rt == Runtime.LITERT_LM && useGpu) "\nFirst GPU load compiles programs (can take ~1 min); later loads are faster." else ""
-        exec.execute {
-            engine?.close(); engine = null
+        exec.execute { AiSession.exclusiveLoad {
+            AiSession.unloadBlocking()
             val before = metrics.snapshot()
             val t0 = SystemClock.elapsedRealtime()
             markInFlight("load|${f.name}|${if (useGpu) "GPU" else "CPU"}")
@@ -460,7 +464,7 @@ class AiBenchActivity : Activity() {
                 ui { status.text = "Loaded in $ms ms. Warming up…" }
                 val warm = Engines.warmUp(e)
                 markInFlight(null)
-                engine = e
+                AiSession.install(e, wrapGemma && e !is LiteRtLmEngine)
                 ui {
                     status.setTextColor(Ui.ACCENT)
                     status.text = "Loaded ${e.description} in $ms ms" +
@@ -472,16 +476,17 @@ class AiBenchActivity : Activity() {
                 markInFlight(null)
                 ui { status.text = "Load failed: ${t.message}" + if (useGpu) "\nTry again with GPU unticked (CPU)." else "" }
             }
-        }
+        } }
     }
 
     private fun unload() {
-        exec.execute { engine?.close(); engine = null; ui { status.text = "Model unloaded (memory freed)." } }
+        exec.execute { AiSession.unloadBlocking(); ui { status.text = "Model unloaded (memory freed)." } }
     }
 
     private fun run(test: String) {
         exec.execute {
-            val e = engine ?: run { ui { status.text = "Load a model first." }; return@execute }
+            val e = AiSession.acquire() ?: run { ui { status.text = "Load a model first." }; return@execute }
+            try {
             val fact = LabSession.lastPendulum?.let { FactSheet.pendulum(it) } ?: FactSheet.SAMPLE
             val userPrompt = when (test) {
                 "explain_en" -> Prompts.explain(fact, hindi = false)
@@ -558,6 +563,9 @@ class AiBenchActivity : Activity() {
             synchronized(lock) {
                 while (!finished && SystemClock.elapsedRealtime() < deadline) lock.wait(1_000)
             }
+            } finally {
+                AiSession.release()
+            }
         }
     }
 
@@ -570,24 +578,11 @@ class AiBenchActivity : Activity() {
 
     private fun ui(block: () -> Unit) = runOnUiThread(block)
 
-    /**
-     * A loaded 2B model holds ~2 GB of RAM. When the student leaves the app, Android may kill it to get that back,
-     * so release it ourselves (after any running answer) and keep the rest of the app alive. Load again on return.
-     */
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND && engine != null && !exec.isShutdown) {
-            exec.execute {
-                engine?.close(); engine = null
-                ui { status.text = "Model unloaded while LabPulse was in the background (frees RAM). Tap Load." }
-            }
-        }
-    }
 
     override fun onDestroy() {
         cancelled = true // the .part file is kept, so the next Download resumes
         markInFlight(null) // leaving normally is not a crash
-        exec.execute { engine?.close(); engine = null }
+        // The model stays loaded for the experiment screens (lab record notes); AiSession frees it in the background.
         exec.shutdown()
         super.onDestroy()
     }

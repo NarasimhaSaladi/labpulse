@@ -24,6 +24,8 @@ data class GenOptions(
         val EXPLAIN = GenOptions(maxOutputTokens = 320)
         /** {"tool":"repeat_trial","args":{"n":3,"reason":"…"}} is ~40-70 tokens. */
         val DECIDE = GenOptions(maxOutputTokens = 120, greedy = true, stopAfterJson = true)
+        /** Lab-record notes JSON: summary + 1-3 error sources + improvement; ~120 tokens English, ~300 Hindi. */
+        val RECORD = GenOptions(maxOutputTokens = 420, greedy = true, stopAfterJson = true)
         val WARM_UP = GenOptions(maxOutputTokens = 1, greedy = true)
     }
 }

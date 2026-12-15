@@ -85,6 +85,28 @@ cd C:\Users\SNA628\PocketScienceLab
 2. Tap **Start trial**. Pull the pouch aside a little and hold it still until you hear "Release now". Then let go and don't touch it. Recording stops automatically after about 20 s or when the swing dies out.
 3. Expect g ≈ 9.78 m/s². Repeat at 40, 80 and 100 cm, and the L–T² fit appears.
 4. Use `pull-data.ps1` to collect the traces. They are your **replay-mode** demo data, and you can use them to tune the thresholds.
+5. Type a prediction at the top, then tap **📄 Make lab record (PDF)** (tick *AI discussion in हिंदी* for Hindi). See *Lab record* below.
+
+## Lab record (PDF + JSON)
+At the end of the pendulum experiment the app writes a lab record:
+
+| Section | Comes from |
+|---|---|
+| Header (black + yellow), name/class blanks, date, device | code |
+| Aim, apparatus, theory (T = 2π√(L/g)), precautions | pre-written text |
+| Observation table: # · L · oscillations · T · ±σ · T² · amplitude · g ± Δg · quality (flagged rows highlighted) | code, from the sensor trials |
+| Calculations: mean g, Δg (ΔL/L + 2ΔT/T), L–T² slope, r², g from graph, seconds-pendulum length, % error vs 9.78 | code |
+| Graphs: L–T² with best-fit line; period of each oscillation | code |
+| Result: g = … ± … (graph method when ≥3 lengths and r² ≥ 0.98, else mean of trials) | code |
+| Discussion: summary, 1–3 error sources, improvement | **on-device AI as JSON**, checked by code; otherwise written by code |
+
+**Structured AI output.** The AI must answer with exactly this JSON (schema in `ai/RecordNotes.kt`, also saved in the exported JSON):
+```json
+{"summary": "≤400 chars", "error_sources": ["1–3 items, ≤160 chars"], "improvement": "≤220 chars"}
+```
+LiteRT-LM 0.20.1 and MediaPipe can't force a schema while decoding, so it is enforced in layers: the prompt shows the exact shape, decoding is greedy and stops after the first `{…}` (`GenOptions.RECORD`), and `RecordNotesValidator` checks keys, types, lengths and that **every number in the AI text is in the fact sheet** (Devanagari digits included; small counts like "trial 3" are allowed, but "5%", "8°" or "g = 10" must match the data). If anything fails, the discussion is written by code and the PDF says why.
+
+**Files:** `Android/data/com.psl.lab/files/records/LabPulse_Pendulum_<date>.pdf` and `.json` (all measurements, the fit, the result and the AI notes). On Android 10+ the PDF is also copied to **Download/LabPulse/**, so it shows in the Files app; **Open PDF** and **Share** use that copy. The model is shared between screens (`ai/AiSession.kt`), so a model loaded in the AI bench is reused; otherwise the app offers to load the default model or make the PDF without AI.
 
 **Friction:** Place the phone flat on a hardcover book with its top pointing up the slope. Tap Start, then lift one end of the book **slowly**. The app announces the slip angle and μ.
 
@@ -108,6 +130,11 @@ app/src/main/java/com/psl/lab/
   assets/models.json            the model list (edit to test other models)
   ai/ToolCallValidator.kt       schema validation + fallback
   ai/FactSheet.kt               fact sheet + prompts (EN/HI)
+  ai/AiSession.kt               one shared model for all screens (safe load/unload)
+  ai/RecordNotes.kt             lab-record notes: JSON schema, prompt, validator, code fallback
+  record/PendulumRecord.kt      record numbers (Δg, graph method, % error) + JSON export
+  record/LabRecordPdf.kt        A4 PDF: tables, graphs, pages (android PdfDocument)
+  record/LabRecordExporter.kt   AI notes → PDF + JSON → Download/LabPulse
   metrics/DeviceMetrics.kt      battery, current, %/h, thermal
   *Activity.kt                  screens
 scripts/install.ps1, push-model.ps1, push-config.ps1, pull-data.ps1
@@ -115,5 +142,5 @@ scripts/install.ps1, push-model.ps1, push-config.ps1, pull-data.ps1
 
 ## Next steps (from the locked plan)
 - Fri: replace the bench prompts with the real flow (predict → measure → results → AI decide/explain → viva). Add Hindi TTS strings.
-- Sat: `ModelTierPolicy` (switch tier using `DeviceMetrics` thermal and battery state; load/unload only between responses), metrics overlay, action log, PDF lab record (`android.graphics.pdf.PdfDocument`, no extra dependency).
+- Sat: `ModelTierPolicy` (switch tier using `DeviceMetrics` thermal and battery state; load/unload only between responses), metrics overlay, action log, friction lab record (same `record/` pattern as the pendulum PDF).
 - Experiment plugin interface: wrap `PendulumAnalyzer` and `SlipDetector` as plugins (sensors, detector, analyzer, prompt template, record template).

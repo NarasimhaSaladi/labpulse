@@ -1,6 +1,14 @@
 package com.psl.lab
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.widget.Button
+import android.widget.CheckBox
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -10,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.widget.EditText
 import android.widget.TextView
+import com.psl.lab.ai.AiSession
 import com.psl.lab.metrics.DeviceCheck
 import com.psl.lab.metrics.Experiment
 import com.psl.lab.physics.PendulumAnalyzer
@@ -17,7 +26,10 @@ import com.psl.lab.physics.PendulumResult
 import com.psl.lab.physics.Sample
 import com.psl.lab.physics.SwingDetector
 import com.psl.lab.physics.TraceIO
+import com.psl.lab.record.LabRecordExporter
+import com.psl.lab.record.PendulumRecord
 import java.io.File
+import java.util.concurrent.Executors
 
 /** Shared in-memory session so the AI bench can use the real last trial. */
 object LabSession {
@@ -45,6 +57,14 @@ class PendulumActivity : Activity(), SensorEventListener {
     private var lastUiNs = 0L
     private val trials = ArrayList<PendulumResult>()
 
+    private lateinit var prediction: EditText
+    private lateinit var hindiNotes: CheckBox
+    private lateinit var recordBtn: Button
+    private lateinit var recordStatus: TextView
+    private lateinit var openRow: android.widget.LinearLayout
+    private val work = Executors.newSingleThreadExecutor()
+    private var lastExport: LabRecordExporter.Output? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sm = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -53,6 +73,12 @@ class PendulumActivity : Activity(), SensorEventListener {
 
         val p = Ui.page(this, "Pendulum (Class 11 · Exp 7)")
         p.addView(Ui.text(this, "Put the phone in a cloth pouch on a string. Swing over a bed/cushion.", color = Ui.DIM))
+        prediction = EditText(this).apply {
+            hint = "Your prediction first (e.g. longer string → slower swing)"
+            setTextColor(Ui.FG); setHintTextColor(Ui.DIM)
+        }
+        p.addView(Ui.text(this, "Predict before you measure (goes into the lab record):", 13f, Ui.DIM))
+        p.addView(prediction)
         live = Ui.text(this, "gyro: –", 13f, Ui.DIM, mono = true); p.addView(live)
 
         val lenLabel = Ui.text(this, "String length (knot → top of phone): $stringCm cm")
@@ -72,9 +98,22 @@ class PendulumActivity : Activity(), SensorEventListener {
         p.addView(Ui.button(this, "↺ Repeat instruction") { speak(status.text.toString()) })
         p.addView(Ui.button(this, "Replay: analyse last saved trace") { replayLast() })
         p.addView(Ui.button(this, "Clear trials") { trials.clear(); renderTrials() })
+        AiSession.watchMemory(this)
         status = Ui.text(this, "Press Start.", 17f, Ui.ACCENT, bold = true); p.addView(status)
         result = Ui.text(this, "", 14f, mono = true); p.addView(result)
         trialsView = Ui.text(this, "", 14f, mono = true); p.addView(trialsView)
+
+        p.addView(Ui.text(this, "Lab record", 16f, Ui.ACCENT, bold = true))
+        p.addView(Ui.text(this, "PDF with aim, theory, observation table, calculations, L–T² graph, result, AI discussion and precautions. " +
+            "All numbers are computed by code; the AI writes the discussion as JSON that code checks.", 13f, Ui.DIM))
+        hindiNotes = CheckBox(this).apply { text = "AI discussion in हिंदी"; setTextColor(Ui.FG) }
+        p.addView(hindiNotes)
+        recordBtn = Ui.button(this, "📄 Make lab record (PDF)") { makeRecord() }
+        p.addView(recordBtn)
+        recordStatus = Ui.text(this, "Record at least one trial first.", 13f, Ui.DIM); p.addView(recordStatus)
+        openRow = Ui.row(this, Ui.button(this, "Open PDF") { openPdf() }, Ui.button(this, "Share") { sharePdf() })
+        openRow.visibility = android.view.View.GONE
+        p.addView(openRow)
 
         val blocker = DeviceCheck.blocker(this, Experiment.PENDULUM)
         if (blocker != null) {
@@ -167,7 +206,107 @@ class PendulumActivity : Activity(), SensorEventListener {
         renderTrials()
     }
 
+    // ---------------- lab record (PDF + JSON) ----------------
+
+    private fun makeRecord() {
+        if (trials.isEmpty()) { recordStatus.text = "Record at least one trial first (or use Replay)."; return }
+        val record = PendulumRecord(
+            trials = ArrayList(trials),
+            prediction = prediction.text.toString().trim().ifEmpty { null },
+            createdAtMillis = System.currentTimeMillis(),
+            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+            appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?",
+        )
+        if (AiSession.engine != null) { buildRecord(record, loadModel = false); return }
+        val ready = AiSession.readyModel(this)
+        if (ready == null) {
+            recordStatus.text = "No AI model downloaded, so the discussion will be written by code. (Get a model in the AI bench.)"
+            buildRecord(record, loadModel = false)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI discussion?")
+            .setMessage("Load ${ready.second.title} to write the discussion? Loading takes about 10–60 s. " +
+                "Without it, the discussion is written by code from your data.")
+            .setPositiveButton("Load AI") { _, _ -> buildRecord(record, loadModel = true) }
+            .setNegativeButton("Without AI") { _, _ -> buildRecord(record, loadModel = false, skipAi = true) }
+            .show()
+    }
+
+    private fun buildRecord(record: PendulumRecord, loadModel: Boolean, skipAi: Boolean = false) {
+        recordBtn.isEnabled = false
+        openRow.visibility = android.view.View.GONE
+        val hindi = hindiNotes.isChecked
+        work.execute {
+            val out = try {
+                var loadError: String? = null
+                if (loadModel) {
+                    val ready = AiSession.readyModel(this)
+                    if (ready != null) {
+                        ui { recordStatus.text = "Loading ${ready.second.title}…" }
+                        runCatching { AiSession.load(this, ready) }.onFailure { loadError = "model failed to load: ${it.message}" }
+                    }
+                }
+                // Marked in use, so a background unload or another screen's load can't free it mid-answer.
+                val engine = if (skipAi) null else AiSession.acquire()
+                val t0 = SystemClock.elapsedRealtime()
+                val notes = try {
+                    if (engine != null) ui { recordStatus.text = "AI is writing the discussion (JSON)…" }
+                    LabRecordExporter.notes(record, engine, AiSession::wrap, hindi)
+                } finally {
+                    if (engine != null) AiSession.release()
+                }.let { n -> if (engine == null && loadError != null) n.copy(rejected = loadError) else n }
+                val aiMs = if (engine != null) SystemClock.elapsedRealtime() - t0 else 0
+                ui { recordStatus.text = "Drawing the PDF…" }
+                LabRecordExporter.export(this, record, notes, aiMs)
+            } catch (t: Throwable) {
+                ui { recordBtn.isEnabled = true; recordStatus.setTextColor(Ui.WARN); recordStatus.text = "Could not make the record: ${t.message}" }
+                return@execute
+            }
+            ui { showExport(out) }
+        }
+    }
+
+    private fun showExport(o: LabRecordExporter.Output) {
+        lastExport = o
+        recordBtn.isEnabled = true
+        recordStatus.setTextColor(Ui.ACCENT)
+        recordStatus.text = buildString {
+            appendLine("✅ Lab record ready · ${o.pages} page(s)")
+            appendLine(when {
+                o.notes.fromAi -> "Discussion: on-device AI (${o.aiMs / 1000.0} s), JSON passed all checks"
+                o.notes.rejected != null -> "Discussion: written by code (AI answer rejected: ${o.notes.rejected})"
+                else -> "Discussion: written by code (no AI)"
+            })
+            if (o.publicPdf != null) appendLine("Files app → Download/LabPulse/${o.pdf.name}")
+            appendLine("App copy: ${o.pdf.absolutePath}")
+            append("Data (JSON): ${o.json.name}")
+        }
+        openRow.visibility = android.view.View.VISIBLE
+    }
+
+    private fun openPdf() {
+        val uri = lastExport?.publicPdf ?: run {
+            recordStatus.text = "Open the PDF with a file manager: ${lastExport?.pdf?.absolutePath}"; return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: ActivityNotFoundException) {
+            recordStatus.text = "No PDF viewer installed. Open Files → Download/LabPulse."
+        }
+    }
+
+    private fun sharePdf() {
+        val uri: Uri = lastExport?.publicPdf ?: run { recordStatus.text = "Sharing needs Android 10+. File: ${lastExport?.pdf?.absolutePath}"; return }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf")
+            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share lab record"))
+    }
+
+    private fun ui(block: () -> Unit) = runOnUiThread { if (!isDestroyed) block() }
+
     private fun renderTrials() {
+        recordStatus.setTextColor(Ui.DIM)
+        recordStatus.text = if (trials.isEmpty()) "Record at least one trial first." else "${trials.size} trial(s) ready for the lab record."
         if (trials.isEmpty()) { trialsView.text = ""; return }
         trialsView.text = buildString {
             appendLine("Observation table")
@@ -196,6 +335,7 @@ class PendulumActivity : Activity(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        work.shutdown()
         tts?.shutdown()
         super.onDestroy()
     }
