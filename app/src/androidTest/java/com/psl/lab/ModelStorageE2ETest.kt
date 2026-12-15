@@ -35,7 +35,11 @@ class ModelStorageE2ETest {
         id = "e2e", title = "E2E test file", repo = "Qwen/Qwen2.5-0.5B-Instruct", file = "tokenizer.json",
         approxBytes = 7_031_645, gated = false, note = "",
         sha256 = "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
-    ).copy(metaUrl = null) // force the hash from config (as for models.json entries)
+    ).copy(
+        metaUrl = null, // force the hash from config (as for models.json entries)
+        // Saved under a model extension: the models list (inventory) only shows .litertlm / .task / .bin files.
+        fileName = "e2e-test.task",
+    )
 
     @Before fun setUp() {
         dir = File(ctx.getExternalFilesDir(null), "e2e-models").apply { deleteRecursively(); mkdirs() }
