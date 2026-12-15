@@ -1,9 +1,12 @@
 package com.psl.lab
 
 import android.app.Activity
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.speech.tts.TextToSpeech
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -12,12 +15,17 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
 
-/** Tiny programmatic-UI helpers (dark theme) to keep the prototype dependency-free. */
+/** Tiny programmatic-UI helpers (iQOO-style black + yellow theme) to keep the prototype dependency-free. */
 object Ui {
-    const val FG = 0xFFE6EDF3.toInt()
-    const val DIM = 0xFF9AA7B4.toInt()
-    const val ACCENT = 0xFF4FC3F7.toInt()
-    const val WARN = 0xFFFFB74D.toInt()
+    const val BG = 0xFF000000.toInt()
+    const val FG = 0xFFF5F5F5.toInt()
+    const val DIM = 0xFFA0A0A0.toInt()
+    const val ACCENT = 0xFFFFD100.toInt()
+    const val ACCENT_PRESSED = 0xFFC9A400.toInt()
+    const val ON_ACCENT = 0xFF000000.toInt()
+    const val DISABLED = 0xFF2A2A2A.toInt()
+    const val DISABLED_FG = 0xFF7A7A7A.toInt()
+    const val WARN = 0xFFFF8F00.toInt()
 
     fun page(a: Activity, title: String): LinearLayout {
         val col = LinearLayout(a).apply {
@@ -25,7 +33,9 @@ object Ui {
             setPadding(dp(a, 16), dp(a, 24), dp(a, 16), dp(a, 24))
         }
         col.addView(text(a, title, 22f, ACCENT, bold = true))
-        a.setContentView(ScrollView(a).apply { addView(col) })
+        col.addView(View(a).apply { setBackgroundColor(ACCENT) },
+            LinearLayout.LayoutParams(dp(a, 48), dp(a, 3)).apply { bottomMargin = dp(a, 12) })
+        a.setContentView(ScrollView(a).apply { setBackgroundColor(BG); addView(col) })
         return col
     }
 
@@ -43,16 +53,32 @@ object Ui {
             setTextIsSelectable(true)
         }
 
+    private fun rounded(a: Activity, color: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(a, 12).toFloat()
+    }
+
+    private fun margins(a: Activity, lp: LinearLayout.LayoutParams) = lp.apply { setMargins(dp(a, 3), dp(a, 4), dp(a, 3), dp(a, 4)) }
+
+    /** Yellow rounded button with black text; dark grey when disabled. */
     fun button(a: Activity, label: String, onClick: () -> Unit) = Button(a).apply {
         text = label
         isAllCaps = false
+        typeface = Typeface.DEFAULT_BOLD
+        stateListAnimator = null
+        background = StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), rounded(a, DISABLED))
+            addState(intArrayOf(android.R.attr.state_pressed), rounded(a, ACCENT_PRESSED))
+            addState(intArrayOf(), rounded(a, ACCENT))
+        }
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(DISABLED_FG, ON_ACCENT)))
+        setPadding(dp(a, 12), dp(a, 12), dp(a, 12), dp(a, 12))
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        layoutParams = margins(a, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    fun row(a: Activity, vararg views: android.view.View) = LinearLayout(a).apply {
+    fun row(a: Activity, vararg views: View) = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL
-        views.forEach { addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+        views.forEach { addView(it, margins(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))) }
     }
 
     fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
@@ -67,6 +93,4 @@ object Ui {
         if (!ok) Toast.makeText(a, "Voice not available on this phone. Instructions are shown as text only.", Toast.LENGTH_LONG).show()
         return ok
     }
-
-    @Suppress("unused") val BG = Color.parseColor("#101418")
 }

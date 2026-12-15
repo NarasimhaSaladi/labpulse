@@ -200,7 +200,7 @@ class ModelDownloader(private val dir: File, private val safetyMarginBytes: Long
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "PocketScienceLab/0.1")
+                setRequestProperty("User-Agent", "LabPulse/0.1")
                 if (auth != null && current.host == originHost) setRequestProperty("Authorization", "Bearer $auth")
                 if (rangeFrom > 0) setRequestProperty("Range", "bytes=$rangeFrom-")
             }

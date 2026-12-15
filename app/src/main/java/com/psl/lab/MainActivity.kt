@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         metrics = DeviceMetrics(this)
-        val p = Ui.page(this, "Pocket Science Lab — Day 1 test kit")
+        val p = Ui.page(this, "LabPulse — Day 1 test kit")
         p.addView(Ui.text(this, "Offline physics lab partner. Test the risky parts first.", color = Ui.DIM))
         p.addView(Ui.button(this, "1 · AI bench — load on-device model, tok/s, TTFT, Hindi, JSON") {
             startActivity(Intent(this, AiBenchActivity::class.java))

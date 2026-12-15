@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabPulse — Complete Guide</title>
+<style>
+  :root{
+    --bg:#000; --panel:#111; --panel2:#1a1a1a; --line:#2a2a2a;
+    --text:#f5f5f5; --muted:#a0a0a0; --dim:#6b6b6b;
+    --y:#FFD100; --y2:#C9A400; --ok:#4ade80; --warn:#FF8F00; --bad:#ff5252;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:32px 20px 80px}
+  header{border-bottom:3px solid var(--y);padding-bottom:22px;margin-bottom:28px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .brand h1{font-size:40px;font-weight:800;letter-spacing:-.02em}
+  .brand h1 span{color:var(--y)}
+  .tag{color:var(--muted);margin-top:6px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .chip.y{color:#000;background:var(--y);border-color:var(--y)}
+  nav.toc{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--y);border-radius:14px;padding:16px 20px;margin-bottom:34px}
+  nav.toc b{color:var(--y)}
+  nav.toc ol{columns:2;column-gap:30px;margin:8px 0 0 20px}
+  nav.toc a{color:var(--text);text-decoration:none}
+  nav.toc a:hover{color:var(--y)}
+  h2{font-size:26px;margin:46px 0 14px;display:flex;align-items:center;gap:12px}
+  h2 .n{background:var(--y);color:#000;border-radius:10px;min-width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+  h3{font-size:19px;margin:24px 0 10px;color:var(--y)}
+  p{margin:8px 0}
+  .muted{color:var(--muted)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:14px 0}
+  .rule{border:2px solid var(--y);background:#141000;border-radius:16px;padding:18px 22px;font-size:19px;font-weight:700;text-align:center;margin:18px 0}
+  .rule span{color:var(--y)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:720px){.grid2,.grid3{grid-template-columns:1fr} nav.toc ol{columns:1}}
+  table{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}
+  th{color:var(--y);text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid var(--y);padding:8px}
+  td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
+  tr:hover td{background:#0c0c0c}
+  code,.mono{font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:13.5px}
+  code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--y)}
+  .ok{color:var(--ok);font-weight:700} .warn{color:var(--warn);font-weight:700} .bad{color:var(--bad);font-weight:700}
+  .y{color:var(--y)}
+  .steps{counter-reset:s;list-style:none;margin:10px 0}
+  .steps>li{counter-increment:s;position:relative;padding:12px 14px 12px 58px;margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+  .steps>li::before{content:counter(s);position:absolute;left:14px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--y);color:#000;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .say{display:block;margin-top:6px;padding:8px 12px;border-left:3px solid var(--y);background:#0d0d0d;border-radius:0 8px 8px 0;color:var(--muted);font-style:italic}
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+  .flow div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:600;font-size:14px}
+  .flow div.hl{background:var(--y);color:#000;border-color:var(--y)}
+  .flow i{color:var(--y);font-style:normal;font-weight:800}
+  .badge{display:inline-block;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;white-space:nowrap}
+  .b-done{background:#0f2a17;color:var(--ok);border:1px solid #1f5c33}
+  .b-part{background:#2a2100;color:var(--y);border:1px solid #5c4a00}
+  .b-plan{background:#1a1a1a;color:var(--muted);border:1px solid var(--line)}
+  .formula{font-family:Cambria,"Times New Roman",serif;font-size:20px;color:var(--y);text-align:center;margin:10px 0}
+  .swatch{display:flex;align-items:center;gap:10px;margin:6px 0}
+  .swatch i{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);display:inline-block;flex:none}
+  footer{margin-top:60px;border-top:1px solid var(--line);padding-top:18px;color:var(--dim);font-size:13px}
+  svg text{font-family:"Segoe UI",Roboto,sans-serif}
+  pre{margin-top:8px;color:var(--muted);white-space:pre-wrap}
+  ul.l{margin:8px 0 0 18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <svg width="56" height="56" viewBox="0 0 108 108" aria-hidden="true">
+      <rect width="108" height="108" rx="26" fill="#000" stroke="#2a2a2a"/>
+      <path fill="#FFD100" d="M38,30h32v4h-32z"/>
+      <path stroke="#FFD100" stroke-width="3" stroke-linecap="round" d="M54,34L64,66"/>
+      <circle cx="65" cy="72" r="8" fill="#FFD100"/>
+      <path stroke="#FFD100" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" fill="none" d="M36,70Q54,82 72,76"/>
+    </svg>
+    <div>
+      <h1>Lab<span>Pulse</span> — complete guide</h1>
+      <div class="tag">A physics lab in your pocket, guided by on-device AI · iQOO Builders Cup – India Edition · Smart Education</div>
+    </div>
+  </div>
+  <div class="chips">
+    <span class="chip y">Fully offline after setup</span><span class="chip">On-device AI</span><span class="chip">Phone = apparatus</span>
+    <span class="chip">English / हिंदी</span><span class="chip">Kotlin · Android 8+</span><span class="chip">CBSE Class 11 practicals</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <b>Contents</b>
+  <ol>
+    <li><a href="#what">What we are building</a></li>
+    <li><a href="#status">Built today vs. concept screens</a></li>
+    <li><a href="#install">Walkthrough: from APK tap to first result</a></li>
+    <li><a href="#sensors">Every sensor and phone feature we use</a></li>
+    <li><a href="#pendulum">The phone IS the pendulum</a></li>
+    <li><a href="#friction">Friction on a slope</a></li>
+    <li><a href="#ai">How the AI part works</a></li>
+    <li><a href="#model">Model download and storage</a></li>
+    <li><a href="#validation">What if something is missing?</a></li>
+    <li><a href="#files">Files, permissions, privacy</a></li>
+    <li><a href="#next">What comes next</a></li>
+    <li><a href="#colors">Colour system</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<h2 id="what"><span class="n">1</span>What we are building</h2>
+<p><b>LabPulse</b> turns a student's phone into an <b>AI physics lab partner</b> for the ~1.25 lakh Indian secondary schools without a science lab. The phone's own sensors are the lab apparatus, plain code calculates every result, and a small AI model running <b>on the phone</b> guides the student, decides what to do next, explains the result, and runs a viva in English or Hindi. At the end the student gets a complete lab record. No data leaves the phone.</p>
+
+<div class="rule">AI <span>decides and explains</span>. Code <span>calculates</span> and gives the setup steps.</div>
+
+<h3>The student journey (target product)</h3>
+<div class="flow">
+  <div>Choose language + practical</div><i>→</i><div>Spoken setup steps</div><i>→</i><div>Predict</div><i>→</i>
+  <div class="hl">Measure hands-free</div><i>→</i><div>Results by code</div><i>→</i><div class="hl">AI decides &amp; explains</div><i>→</i>
+  <div>Viva practice</div><i>→</i><div>Lab record PDF</div>
+</div>
+<p class="muted">If the AI finds a bad trial (for example, a swing that was too big), it sends the student back to <b>Measure</b> for that trial.</p>
+
+<div class="grid3">
+  <div class="card"><b class="y">Phone = apparatus</b><p class="muted">Gyroscope times the pendulum; accelerometer reads the slope angle. No second device, no video.</p></div>
+  <div class="card"><b class="y">Code = calculator</b><p class="muted">Every number (period, g, μ, error) comes from deterministic, unit-tested code. The AI never does arithmetic.</p></div>
+  <div class="card"><b class="y">AI = lab partner</b><p class="muted">Reads a code-made "fact sheet", makes validated tool calls, explains in the student's language. Invalid AI output → scripted fallback.</p></div>
+</div>
+
+<!-- 2 -->
+<h2 id="status"><span class="n">2</span>Built today vs. the 10 concept screens</h2>
+<p>The current APK is the <b>Day-1 test kit</b>. It proves the risky parts work on a real phone: the on-device model, raw sensors and auto start/stop. The polished concept screens in <code>screens.html</code> are the target; this table shows how far each one has got. (We keep the iQOO black + yellow colours, not the teal of the concept mock-ups.)</p>
+<table>
+  <tr><th>#</th><th>Concept screen</th><th>Status</th><th>What exists now</th><th>Still to build</th></tr>
+  <tr><td>01</td><td>Home</td><td><span class="badge b-part">Partial</span></td><td>Home with AI bench / Pendulum / Friction buttons, live <b>Phone check</b>, live battery + thermal line. Buttons are disabled if a sensor is missing.</td><td>EN/हिं toggle, experiment cards with "last result", Coming-next cards, bottom nav (Labs · Records · Performance)</td></tr>
+  <tr><td>02</td><td>Guided setup</td><td><span class="badge b-part">Partial</span></td><td>Spoken instructions (offline TTS), <b>Repeat instruction</b>, preset string lengths 40/60/80/100 cm, phone height (auto + half height)</td><td>Step-by-step pages with Done / Back / progress "Step 3 of 7", setup diagram, Hindi text + voice</td></tr>
+  <tr><td>03</td><td>Predict first</td><td><span class="badge b-plan">Planned</span></td><td>The fact sheet already has a <code>student_prediction</code> field for the AI</td><td>Hand-written MCQ + slider screen; lock prediction</td></tr>
+  <tr><td>04</td><td>Measuring</td><td><span class="badge b-done">Working</span></td><td><b>Hands-free auto start/stop</b>, live gyro x/y/z + actual sample rate, "Release now" voice cue, trace saved to CSV</td><td>Live waveform graph, period/swings/amplitude tiles, live swing-angle check</td></tr>
+  <tr><td>05</td><td>Results</td><td><span class="badge b-part">Partial</span></td><td>g, corrected g, % error vs 9.78, period ± spread, amplitude, warnings, observation table, <b>L–T² fit</b> (slope, r², g from graph, seconds-pendulum length)</td><td>Drawn L–T² graph, per-trial ✓/⚠ column, prediction chip</td></tr>
+  <tr><td>06</td><td>AI lab partner</td><td><span class="badge b-part">Partial</span></td><td>AI bench: model runs on the phone; Explain EN/HI; <b>Decide JSON</b> → schema-validated <code>repeat_trial</code>/<code>proceed</code> with fallback; uses the last real pendulum trial</td><td>Wire into the experiment flow, "Redo trial" button, on-screen action log, Socratic follow-up</td></tr>
+  <tr><td>07</td><td>Viva practice</td><td><span class="badge b-plan">Planned</span></td><td>Microphone + Hindi/English voice availability is already checked</td><td>Question bank with key points, AI pick + grading, speech-to-text, typed fallback</td></tr>
+  <tr><td>08</td><td>Lab record</td><td><span class="badge b-plan">Planned</span></td><td>All data needed is already produced (table, fit, warnings)</td><td>PDF via Android's built-in <code>PdfDocument</code>, Share / Export</td></tr>
+  <tr><td>09</td><td>Friction on a slope</td><td><span class="badge b-done">Working</span></td><td>Live tilt, <b>auto slip detection</b>, θ and μ = tan θ, per-trial list + mean, "tilted too fast / sideways" warnings, trace saved</td><td>Case / no case / + coins selector, angle dial, spread, 5-trial flow; thresholds need tuning on real traces</td></tr>
+  <tr><td>10</td><td>Performance</td><td><span class="badge b-part">Partial</span></td><td>Load time, <b>TTFT</b>, <b>tokens/sec</b>, prefill speed, battery %, temperature, current, <b>projected %/hour</b>, thermal status; everything logged to <code>bench_log.csv</code></td><td>Dedicated page, automatic model switching (battery/thermal) + switch log, pipeline stage timings, overlay</td></tr>
+</table>
+
+<!-- 3 -->
+<h2 id="install"><span class="n">3</span>Walkthrough: from tapping the APK to your first result</h2>
+
+<h3>A. Getting the app onto the phone</h3>
+<ol class="steps">
+  <li><b>Open the release link in Chrome on the phone.</b> GitHub Actions builds the APK on every push to <code>main</code>, so the link always gives the latest build: <span class="mono">github.com/&lt;owner&gt;/&lt;repo&gt;/releases/download/nightly/PocketScienceLab.apk</span> (~49 MB).</li>
+  <li><b>Tap the downloaded APK.</b> The first time, Android asks you to allow "Install unknown apps" for Chrome. Turn it on, go back, and tap <b>Install</b>.
+    <span class="say">No permission pop-ups appear. Every permission we use (internet, network state, high-rate sensors) is granted automatically at install. We don't ask for camera, location, contacts or files.</span></li>
+  <li><b>The LabPulse icon appears:</b> a yellow pendulum on black. Updates install over the old version (once the signing secret is set), and your downloaded model and saved traces are kept.</li>
+</ol>
+
+<h3>B. First launch: the Home screen</h3>
+<ol class="steps">
+  <li><b>The app opens on Home</b>, a black screen with the yellow title "LabPulse — Day 1 test kit" and three yellow buttons: <b>1 · AI bench</b>, <b>2 · Pendulum</b>, <b>3 · Friction</b>.</li>
+  <li><b>The Phone check runs at once</b> (no button press needed) and shows ✓ / ✗ for: gyroscope and accelerometer (with the maximum Hz each supports), magnetometer, light and proximity (for future experiments), microphone, offline voice for English and Hindi (this check takes about a second), battery-current reading, and the thermal API.</li>
+  <li><b>Missing hardware turns a button grey</b> and explains why, for example "⛔ This phone has no gyroscope, so Pendulum can't run on it."</li>
+  <li><b>A live status line</b> updates every second: battery %, battery temperature, charging ⚡, current in mA, projected %/hour and thermal status.</li>
+</ol>
+
+<h3>C. AI bench: get the model once, then go offline</h3>
+<ol class="steps">
+  <li><b>Section 1 · Get a model.</b> Pick from the list: <b>Qwen 2.5 0.5B</b> (~550 MB, open), <b>Gemma 3 1B</b> (~555 MB, gated), <b>Qwen 2.5 1.5B</b> (~1.6 GB, open) or <b>Gemma 3n E2B</b> (~3.1 GB, gated, best Hindi). The line under the list shows ✅ <i>On this phone</i>, ⏸ <i>Partly downloaded</i>, or <i>Not downloaded</i>.</li>
+  <li><b>Tap ⬇ Download.</b> If the model is already there, it's <b>skipped</b>. Otherwise the app checks internet → asks before using mobile data → warns if battery is under 20% → checks free storage. It then downloads with a progress bar (screen stays on), <b>verifies SHA-256</b>, and only then makes the file usable. <b>Cancel</b> pauses; tapping Download again resumes.</li>
+  <li><b>Turn on Airplane mode.</b> Nothing below needs the internet.</li>
+  <li><b>Section 2 · Load.</b> Choose the file, keep <b>Use GPU</b> on (turn it off if load fails), tap <b>Load</b>. The screen shows the load time and battery/thermal before and after.</li>
+  <li><b>Run the tests:</b> <b>Explain EN / HI</b> streams an explanation of the last pendulum trial (or a built-in sample). <b>Decide JSON EN / HI</b> asks the AI for a tool call, which code validates: <span class="ok">JSON PASS</span> or <span class="warn">JSON FAIL → fallback</span>. Each run shows TTFT, tokens/sec, prefill speed and prompt/output tokens, and adds a row to <code>bench_log.csv</code>.</li>
+</ol>
+
+<h3>D. Pendulum experiment (hands-free)</h3>
+<ol class="steps">
+  <li><b>Set up:</b> put the phone in a cloth pouch, tie it on a string, and hang it over a bed or cushion. Tap the string length (40/60/80/100 cm, knot → top of phone). Enter the phone height; the app adds half of it so the length reaches the phone's centre.</li>
+  <li><b>Tap ▶ Start trial.</b> <span class="say">"Pull the phone aside a little, less than a hand-width, and hold it still."</span></li>
+  <li><b>Hold it still for 1 second</b>, until the gyroscope reads under 0.1 rad/s. <span class="say">"Release now."</span></li>
+  <li><b>Let go.</b> When the swing passes 0.25 rad/s, recording starts. <span class="say">"Swinging detected. Recording…"</span></li>
+  <li><b>It stops automatically</b> after 20 s, or 2 s after the swing dies down. The trace is saved as a CSV. <span class="say">"Trial done. Catch the phone."</span></li>
+  <li><b>Results appear:</b> axis used, sample rate, L, T ± spread, number of periods, amplitude, g (and small-angle corrected g), % error, and ⚠ warnings. Each trial is added to the <b>observation table</b>. After two or more lengths you also get the <b>L–T² fit</b>: g from the graph and the seconds-pendulum length.</li>
+  <li><b>Replay</b> re-analyses the last saved trace without swinging again (useful for demos and debugging). <b>↺ Repeat instruction</b> reads the current step aloud again.</li>
+</ol>
+
+<h3>E. Friction on a slope</h3>
+<ol class="steps">
+  <li><b>Set up:</b> put the phone screen-up on a stiff book or board, with the top of the phone pointing up the slope.</li>
+  <li><b>Tap ▶ Start trial.</b> <span class="say">"Keep the book flat. Now lift one end slowly."</span> The live tilt angle is shown in large text.</li>
+  <li><b>The moment it slips</b>, the app locks the angle just before the slide. <span class="say">"Slip detected at 24.6 degrees."</span></li>
+  <li><b>Result:</b> θ and μ = tan θ, warnings (too fast, sideways), the list of μ values for all trials, and the mean.</li>
+</ol>
+
+<!-- 4 -->
+<h2 id="sensors"><span class="n">4</span>Every sensor and phone feature we use</h2>
+<table>
+  <tr><th>Hardware</th><th>Android API</th><th>Used for</th><th>What we read</th><th>Rate</th><th>Status</th></tr>
+  <tr><td><b>Gyroscope</b></td><td><code>TYPE_GYROSCOPE</code></td><td>Pendulum: period → g; auto start/stop</td><td>Angular velocity x, y, z (rad/s)</td><td><code>SENSOR_DELAY_FASTEST</code> (usually 200–500 Hz; we warn below 50 Hz)</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Accelerometer</b></td><td><code>TYPE_ACCELEROMETER</code></td><td>Friction: tilt angle and slip moment</td><td>Acceleration x, y, z (m/s²), including gravity</td><td><code>SENSOR_DELAY_GAME</code> (~50 Hz)</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Speaker + offline TTS</b></td><td><code>TextToSpeech</code></td><td>Spoken steps ("Release now")</td><td>—</td><td>—</td><td><span class="badge b-done">Used</span> (English; Hindi planned)</td></tr>
+  <tr><td><b>GPU (OpenCL) / CPU</b></td><td>MediaPipe LLM Inference</td><td>Runs the language model on the phone</td><td>—</td><td>—</td><td><span class="badge b-done">Used</span> (NPU at finale)</td></tr>
+  <tr><td><b>Battery gauge</b></td><td><code>BatteryManager</code></td><td>Battery %, temperature, current, projected %/hour</td><td><code>CURRENT_NOW</code>, <code>CHARGE_COUNTER</code>, level, temperature</td><td>Every 1 s on Home</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Thermal</b></td><td><code>PowerManager</code></td><td>Thermal status + headroom → future model switching</td><td>none / light / moderate / severe…</td><td>Every 1 s</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Network</b></td><td><code>ConnectivityManager</code></td><td>Model download only: online? metered?</td><td>—</td><td>On Download tap</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Storage</b></td><td>App-specific external storage</td><td>Models, traces, bench log</td><td>Free space before download</td><td>—</td><td><span class="badge b-done">Used</span></td></tr>
+  <tr><td><b>Microphone</b></td><td><code>FEATURE_MICROPHONE</code></td><td>Viva answers by voice; speed of sound (finale)</td><td>Presence only, for now</td><td>—</td><td><span class="badge b-plan">Checked</span></td></tr>
+  <tr><td><b>Light sensor</b></td><td><code>TYPE_LIGHT</code></td><td>Light vs distance (finale)</td><td>Presence + max rate</td><td>—</td><td><span class="badge b-plan">Checked</span></td></tr>
+  <tr><td><b>Magnetometer, proximity</b></td><td><code>TYPE_MAGNETIC_FIELD</code>, <code>TYPE_PROXIMITY</code></td><td>Possible future experiments</td><td>Presence + max rate</td><td>—</td><td><span class="badge b-plan">Checked</span></td></tr>
+  <tr><td><b>Camera</b></td><td>—</td><td>Projectile tracking, setup check (finale)</td><td>—</td><td>—</td><td><span class="badge b-plan">Planned</span></td></tr>
+</table>
+<p class="muted">The rate column is the speed we <i>ask</i> for. The Pendulum screen shows the speed the phone <i>actually</i> delivers, measured every second.</p>
+
+<!-- 5 -->
+<h2 id="pendulum"><span class="n">5</span>The phone IS the pendulum</h2>
+<div class="grid2">
+  <div class="card" style="display:flex;justify-content:center">
+    <svg width="100%" viewBox="0 0 380 300" role="img" aria-label="Phone hanging as a pendulum bob">
+      <rect x="70" y="18" width="240" height="10" rx="4" fill="#2a2a2a"/>
+      <line x1="190" y1="28" x2="190" y2="210" stroke="#444" stroke-width="1.5" stroke-dasharray="5 5"/>
+      <line x1="190" y1="28" x2="256" y2="190" stroke="#f5f5f5" stroke-width="2.5"/>
+      <g transform="rotate(-22 262 222)">
+        <rect x="243" y="190" width="38" height="66" rx="8" fill="#111" stroke="#FFD100" stroke-width="2.5"/>
+        <rect x="249" y="198" width="26" height="48" rx="4" fill="#1a1500"/>
+        <circle cx="262" cy="222" r="3.5" fill="#FF8F00"/>
+      </g>
+      <path d="M190 80 A52 52 0 0 0 210 76" stroke="#FFD100" stroke-width="2" fill="none"/>
+      <text x="203" y="104" fill="#FFD100" font-size="15" font-weight="700">θ</text>
+      <path d="M120 236 Q190 282 300 230" stroke="#FFD100" stroke-width="2" fill="none" stroke-opacity=".55"/>
+      <text x="96" y="64" fill="#a0a0a0" font-size="12">string length (preset)</text>
+      <text x="236" y="292" fill="#FF8F00" font-size="12">centre = +½ phone height</text>
+      <text x="12" y="292" fill="#a0a0a0" font-size="12">gyro reads ω = dθ/dt</text>
+    </svg>
+  </div>
+  <div>
+    <p>The phone hangs in a pouch on the string, so it is the bob. As the string swings through angle θ, the phone <b>rotates through the same angle</b>. A gyroscope measures rotation rate, so it reads the pendulum's angular velocity <b>ω = dθ/dt</b> directly. No camera, stopwatch or second phone is needed.</p>
+    <p>The signal is a clean sine wave: it is zero at each end of the swing and largest at the bottom. Timing that wave gives the period very precisely, because a 200 Hz+ sensor timestamps every 5 ms or better.</p>
+    <div class="formula">g = 4π² L / T²</div>
+    <p class="muted">L = string length + half the phone's height (to the phone's centre). Reference g = 9.78 m/s² (Bengaluru).</p>
+  </div>
+</div>
+
+<h3>What the code does with the gyroscope data (<code>PendulumAnalyzer</code>)</h3>
+<table>
+  <tr><th>Step</th><th>What happens</th><th>Why</th></tr>
+  <tr><td>1 · Pick the axis</td><td>Chooses the x, y or z axis with the most variation</td><td>Works however the phone sits in the pouch</td></tr>
+  <tr><td>2 · Clean the signal</td><td>Subtracts the average, applies a 30 ms smoothing window, skips the first 0.5 s</td><td>Removes drift, sensor noise and the release jerk</td></tr>
+  <tr><td>3 · Find crossings</td><td>Upward zero crossings with hysteresis (20% of peak), interpolated between samples</td><td>Accurate to a fraction of a sample; ignores jitter</td></tr>
+  <tr><td>4 · Periods</td><td>Time between crossings; drops any period more than 30% from the median</td><td>A bump or catch doesn't spoil the average</td></tr>
+  <tr><td>5 · Amplitude</td><td>θ₀ = ω<sub>max</sub> · T / 2π</td><td>Checks the small-angle rule (&lt; 15°)</td></tr>
+  <tr><td>6 · g</td><td>g = 4π²L/T², plus large-angle correction T₀ = T / (1 + θ₀²/16)</td><td>Shows both the raw and the corrected value</td></tr>
+  <tr><td>7 · Graph</td><td>Least-squares fit of L against T² over all trials → g = 4π²/slope; seconds pendulum where T = 2 s</td><td>CBSE Experiment 7 requires the L–T² graph</td></tr>
+</table>
+
+<h3>Auto start/stop (<code>SwingDetector</code>)</h3>
+<div class="flow">
+  <div>WAIT_STILL<br><span class="muted" style="font-weight:400">|ω| &lt; 0.1 rad/s for 1 s</span></div><i>→</i>
+  <div class="hl">READY<br><span style="font-weight:400">"Release now"</span></div><i>→</i>
+  <div>RECORDING<br><span class="muted" style="font-weight:400">|ω| &gt; 0.25 rad/s</span></div><i>→</i>
+  <div>DONE<br><span class="muted" style="font-weight:400">20 s max, or still for 2 s</span></div>
+</div>
+
+<h3>Data-quality warnings (code, not AI)</h3>
+<table>
+  <tr><th>Warning</th><th>Triggered when</th></tr>
+  <tr><td class="warn">Swing angle too large</td><td>Amplitude &gt; 15°</td></tr>
+  <tr><td class="warn">Phone wobbled or twisted</td><td>The other axes move more than 35% as much as the main axis</td></tr>
+  <tr><td class="warn">Timing varied a lot</td><td>Period spread (coefficient of variation) &gt; 2%</td></tr>
+  <tr><td class="warn">Irregular swings ignored</td><td>Some periods were dropped as outliers</td></tr>
+  <tr><td class="warn">Few oscillations</td><td>Fewer than 5 good periods</td></tr>
+  <tr><td class="warn">Result far from 9.78</td><td>|error| &gt; 5%, which usually means a wrong string length</td></tr>
+  <tr><td class="warn">Sensor sampled slowly</td><td>Actual rate &lt; 50 Hz</td></tr>
+</table>
+
+<!-- 6 -->
+<h2 id="friction"><span class="n">6</span>Friction on a slope (angle-of-repose method)</h2>
+<div class="grid2">
+  <div>
+    <p>When the phone lies still on a tilted board, the only thing the accelerometer feels is <b>gravity</b>. Gravity splits into a part along the slope and a part into the board, so the tilt angle is:</p>
+    <div class="formula">θ = atan2( √(a<sub>x</sub>² + a<sub>y</sub>²), a<sub>z</sub> )</div>
+    <p>At the moment the phone starts sliding, friction has reached its limit, so:</p>
+    <div class="formula">μ<sub>s</sub> = tan θ<sub>slip</sub></div>
+    <p class="muted">This differs from the pulley-and-weights method in the CBSE manual (Exp 9), and the lab record will say so.</p>
+  </div>
+  <div class="card">
+    <b class="y">How slip is detected (<code>SlipDetector</code>)</b>
+    <ul class="l">
+      <li>Smooth the accelerometer data (low-pass, α = 0.3).</li>
+      <li>While the phone grips, the in-plane reading rises steadily with the tilt.</li>
+      <li>When it starts sliding, the reading <b>drops suddenly</b> (by more than 0.4 m/s² within 0.5 s) because the phone is now partly in free fall along the slope.</li>
+      <li>The angle at the peak just before the drop is θ<sub>slip</sub>. Angles under 3° are ignored.</li>
+      <li>Warnings: tilted faster than 10°/s, or sideways by more than 5°.</li>
+    </ul>
+    <p class="muted" style="margin-top:8px">These thresholds are a first guess; we tune them with real recorded traces.</p>
+  </div>
+</div>
+
+<!-- 7 -->
+<h2 id="ai"><span class="n">7</span>How the AI part works</h2>
+<div class="flow">
+  <div>Sensors</div><i>→</i><div>Signal-processing code</div><i>→</i><div class="hl">Fact sheet</div><i>→</i>
+  <div>On-device LLM</div><i>→</i><div>JSON tool call</div><i>→</i><div class="hl">Code validates</div><i>→</i><div>Action, or scripted fallback</div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <b class="y">Fact sheet (the only data the AI sees)</b>
+<pre class="mono">EXPERIMENT: Simple pendulum (Exp 7)
+length_m: 0.680
+periods_s: 1.662, 1.659, 1.671 …
+mean_period_s: 1.651
+amplitude_deg: 22.0
+g_measured: 9.85 m/s2   g_reference: 9.78
+percent_error: 0.7
+student_prediction: "…"
+warnings: Swing angle too large (22°)…</pre>
+  </div>
+  <div class="card">
+    <b class="y">Allowed tool calls (checked by <code>ToolCallValidator</code>)</b>
+<pre class="mono">{"tool":"repeat_trial",
+ "args":{"n":1..5,"reason":"…"}}
+{"tool":"proceed",
+ "args":{"reason":"…"}}</pre>
+    <p class="muted">The validator finds the first JSON object, checks the tool name, that <code>n</code> is a whole number from 1 to 5, and that the reason is at most 400 characters. Anything else → <b>scripted fallback</b>, so the demo never breaks.</p>
+  </div>
+</div>
+<p><b>Metrics we measure</b>: model load time, <b>TTFT</b> (time to first token), <b>decode tokens/sec</b>, approximate prefill speed, and prompt/output token counts, with battery and thermal readings before and after each run.</p>
+<p><b>Runtime</b>: Google MediaPipe LLM Inference (<code>tasks-genai 0.10.24</code>) on GPU or CPU, behind an <code>LlmEngine</code> interface so it can be swapped for LiteRT-LM, llama.cpp or the NPU later.</p>
+
+<!-- 8 -->
+<h2 id="model"><span class="n">8</span>Model download and storage</h2>
+<table>
+  <tr><th>Situation</th><th>What the app does</th></tr>
+  <tr><td>Model already on the phone (verified, or the exact size from an import or USB push)</td><td><span class="ok">Skips the download</span> and selects it</td></tr>
+  <tr><td>No internet</td><td>"No internet connection. Turn on Wi-Fi or mobile data for this one-time download."</td></tr>
+  <tr><td>Mobile data / metered network</td><td>Asks first, showing how many MB will be used</td></tr>
+  <tr><td>Battery under 20% and not charging</td><td>Asks first: "plug in the charger"</td></tr>
+  <tr><td>Not enough storage</td><td>Stops and says how many GB are needed vs free</td></tr>
+  <tr><td>Connection drops / app closed / Cancel tapped</td><td>Keeps the <code>.part</code> file → next Download <b>resumes</b> (HTTP Range)</td></tr>
+  <tr><td>File corrupted</td><td>SHA-256 mismatch → file deleted, asks to download again</td></tr>
+  <tr><td>Gated Gemma model without a valid token</td><td>Explains: accept the licence on Hugging Face and paste a read token (stored only on this phone, never sent to the CDN)</td></tr>
+  <tr><td>Screen rotates during download</td><td>Download continues (the screen isn't recreated)</td></tr>
+  <tr><td>No internet at the venue</td><td>Offline fallback: <b>Import</b> a model file from phone storage, or push it over USB</td></tr>
+</table>
+
+<!-- 9 -->
+<h2 id="validation"><span class="n">9</span>What if something is missing on the phone?</h2>
+<p>Android <b>doesn't</b> block a sideloaded APK on phones that lack a required sensor, so LabPulse checks everything at runtime and handles it gracefully:</p>
+<table>
+  <tr><th>Missing / weak</th><th>Effect</th><th>What the student sees</th></tr>
+  <tr><td>No gyroscope</td><td>Pendulum disabled</td><td>Grey button: "This phone has no gyroscope, so Pendulum can't run on it."</td></tr>
+  <tr><td>Slow gyroscope (&lt; 50 Hz)</td><td>Still runs, less precise</td><td>Warning on the screen and in the result</td></tr>
+  <tr><td>No accelerometer</td><td>Friction disabled</td><td>Grey button with the reason</td></tr>
+  <tr><td>No offline voice</td><td>Instructions shown as text only</td><td>Toast: "Voice not available… shown as text only"; Phone check ✗</td></tr>
+  <tr><td>No Hindi voice</td><td>Hindi speech can't play</td><td>Phone check: "Hindi ✗" (install the Hindi voice in Android TTS settings)</td></tr>
+  <tr><td>No battery-current reading</td><td>No %/hour projection</td><td>"current n/a"; nothing fake is shown</td></tr>
+  <tr><td>Android 9 or older</td><td>No thermal API</td><td>"thermal n/a"</td></tr>
+  <tr><td>GPU backend fails</td><td>Model can't load on GPU</td><td>"Load failed: …"; untick Use GPU to load on CPU</td></tr>
+  <tr><td>No model on the phone</td><td>AI tests can't run</td><td>"No model on this phone yet. Pick one above and tap Download."</td></tr>
+  <tr><td>AI returns invalid JSON</td><td>Decision replaced by the scripted one</td><td><span class="warn">JSON FAIL (reason) → fallback</span></td></tr>
+  <tr><td>AI stalls</td><td>The test queue moves on after 5 minutes</td><td>Status shows the error</td></tr>
+  <tr><td>Not enough clean swings</td><td>No g computed</td><td>"Could not find enough clean swings. Please repeat the trial."</td></tr>
+  <tr><td>No microphone</td><td>Voice viva unavailable (later)</td><td>Phone check ✗; typed answers will always work</td></tr>
+</table>
+
+<!-- 10 -->
+<h2 id="files"><span class="n">10</span>Files, permissions, privacy</h2>
+<div class="grid2">
+  <div class="card">
+    <b class="y">Where things are saved</b>
+    <p class="mono" style="color:var(--muted)">Android/data/com.psl.lab/files/</p>
+    <ul class="l">
+      <li><code>models/</code>: downloaded or imported model files</li>
+      <li><code>traces/pendulum_60cm_…csv</code>: raw gyroscope recordings</li>
+      <li><code>traces/friction_…csv</code>: raw accelerometer recordings</li>
+      <li><code>bench_log.csv</code>: every AI benchmark run</li>
+    </ul>
+    <p class="muted">Uninstalling the app deletes these. To copy them to a laptop, run <code>scripts/pull-data.ps1</code>.</p>
+  </div>
+  <div class="card">
+    <b class="y">Permissions (all granted at install, no pop-ups)</b>
+    <ul class="l">
+      <li><code>INTERNET</code> + <code>ACCESS_NETWORK_STATE</code>: <b>only</b> for the one-time model download</li>
+      <li><code>HIGH_SAMPLING_RATE_SENSORS</code>: sensor rates above 200 Hz on Android 12+</li>
+    </ul>
+    <p style="margin-top:8px"><b>Privacy:</b> sensor data, answers and results never leave the phone. The demo runs in <b>airplane mode</b>.</p>
+  </div>
+</div>
+
+<!-- 11 -->
+<h2 id="next"><span class="n">11</span>What comes next (prototype week)</h2>
+<table>
+  <tr><th>Day</th><th>Milestone</th><th>Status</th></tr>
+  <tr><td>Wed 16</td><td>Model on the phone + tokens/sec; raw gyroscope</td><td><span class="badge b-done">Ready to test</span></td></tr>
+  <tr><td>Thu 17</td><td>Pendulum pipeline + auto start/stop</td><td><span class="badge b-done">Ready to test</span> (waveform + graph UI to add)</td></tr>
+  <tr><td>Fri 18</td><td>AI explanation in the flow, viva, Hindi TTS, step-by-step setup with Done/Back</td><td><span class="badge b-part">AI part benchmarked</span></td></tr>
+  <tr><td>Sat 19</td><td>Friction polish, lab record PDF, model switching, metrics overlay, Performance page</td><td><span class="badge b-part">Friction + metrics base exist</span></td></tr>
+  <tr><td>Sun 20</td><td>Polish to the concept screens, record the video, submit</td><td><span class="badge b-plan">Planned</span></td></tr>
+</table>
+<p class="muted">Optional: an accelerometer fallback for the pendulum, so phones without a gyroscope can still run it.</p>
+
+<!-- 12 -->
+<h2 id="colors"><span class="n">12</span>Colour system (iQOO black + yellow)</h2>
+<div class="grid2">
+  <div>
+    <div class="swatch"><i style="background:#000"></i><span><b>Black</b> <code>#000000</code>: background, status bar, nav bar, icon background</span></div>
+    <div class="swatch"><i style="background:#FFD100"></i><span><b>iQOO yellow</b> <code>#FFD100</code>: titles, buttons, progress, checkboxes, icon</span></div>
+    <div class="swatch"><i style="background:#C9A400"></i><span><b>Pressed yellow</b> <code>#C9A400</code></span></div>
+    <div class="swatch"><i style="background:#F5F5F5"></i><span><b>Text</b> <code>#F5F5F5</code> · <b>Dim</b> <code>#A0A0A0</code></span></div>
+    <div class="swatch"><i style="background:#FF8F00"></i><span><b>Warning orange</b> <code>#FF8F00</code>: metrics and warnings (kept distinct from yellow)</span></div>
+    <div class="swatch"><i style="background:#2A2A2A"></i><span><b>Disabled</b> <code>#2A2A2A</code> with grey text</span></div>
+  </div>
+  <div class="card">
+    <p class="muted">Defined in <code>res/values/themes.xml</code> (system widgets) and <code>Ui.kt</code> (our screens). Keep the two in sync. Buttons are yellow, rounded, with <b>black bold text</b>; disabled buttons turn dark grey, so a missing sensor is obvious at a glance.</p>
+    <div style="display:flex;gap:10px;margin-top:10px">
+      <span style="flex:1;text-align:center;background:#FFD100;color:#000;font-weight:800;border-radius:12px;padding:12px">▶ Start trial</span>
+      <span style="flex:1;text-align:center;background:#2A2A2A;color:#7A7A7A;font-weight:800;border-radius:12px;padding:12px">⛔ No gyroscope</span>
+    </div>
+  </div>
+</div>
+
+<footer>LabPulse · Pocket Science Lab codebase (<code>com.psl.lab</code>) · This guide describes the current Day-1 build and the target concept. Numbers in examples are illustrative.</footer>
+</div>
+</body>
+</html>

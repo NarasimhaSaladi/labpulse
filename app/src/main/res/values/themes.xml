@@ -1,8 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- iQOO-style palette: pure black background, signature yellow accent. Keep in sync with Ui.kt. -->
+    <color name="psl_black">#FF000000</color>
+    <color name="psl_yellow">#FFFFD100</color>
+    <color name="psl_text">#FFF5F5F5</color>
+    <color name="psl_dim">#FFA0A0A0</color>
+
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF101418</item>
-        <item name="android:colorAccent">#FF4FC3F7</item>
-        <item name="android:statusBarColor">#FF101418</item>
+        <item name="android:windowBackground">@color/psl_black</item>
+        <item name="android:colorBackground">@color/psl_black</item>
+        <item name="android:colorPrimary">@color/psl_black</item>
+        <item name="android:colorPrimaryDark">@color/psl_black</item>
+        <item name="android:colorAccent">@color/psl_yellow</item>
+        <item name="android:colorControlActivated">@color/psl_yellow</item>
+        <item name="android:colorControlNormal">@color/psl_dim</item>
+        <item name="android:textColorPrimary">@color/psl_text</item>
+        <item name="android:textColorSecondary">@color/psl_dim</item>
+        <item name="android:textColorHighlight">#66FFD100</item>
+        <item name="android:statusBarColor">@color/psl_black</item>
+        <item name="android:navigationBarColor">@color/psl_black</item>
     </style>
 </resources>

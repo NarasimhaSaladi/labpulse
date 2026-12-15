@@ -1,4 +1,8 @@
-# Pocket Science Lab — Day-1 starter (Android)
+# LabPulse — Day-1 starter (Android)
+
+> **Full guide:** open [docs/LabPulse_Guide.html](docs/LabPulse_Guide.html) in a browser. It covers what we're building, every sensor, the walkthrough from APK install, the validations, and the status against the concept screens.
+>
+> UI theme: iQOO black `#000000` + yellow `#FFD100` (`Ui.kt` + `res/values/themes.xml`). App name: **LabPulse**; package ID stays `com.psl.lab`.
 
 This is a minimal Android app for testing the riskiest parts of the project on a real phone, following the Wed 16 / Thu 17 plan:
 
