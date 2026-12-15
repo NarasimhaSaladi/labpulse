@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Deliberately NO INTERNET permission: the app is offline-only and judges can verify it. -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="true" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Pocket Science Lab"
+        android:largeHeap="true"
+        android:theme="@style/AppTheme">
+
+        <!-- Needed by the GPU backend of the LLM runtime on Android 12+. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".PendulumActivity" android:screenOrientation="portrait" />
+        <activity android:name=".FrictionActivity" android:screenOrientation="portrait" />
+        <activity android:name=".AiBenchActivity" android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>

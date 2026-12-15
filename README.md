@@ -1,0 +1,93 @@
+# Pocket Science Lab — Day-1 starter (Android)
+
+This is a minimal Android app for testing the riskiest parts of the project on a real phone, following the Wed 16 / Thu 17 plan:
+
+| Screen | What it tests | Plan item |
+|---|---|---|
+| **1 · AI bench** | Loads a quantised model on-device (CPU/GPU) and measures load time, **TTFT**, **decode tok/s** and prefill speed. Tests **Hindi** output and **JSON tool-call** reliability (`repeat_trial` / `proceed`), with schema validation and scripted fallback. Also shows battery %, temperature, current, projected %/hour and thermal status. Results are logged to `bench_log.csv`. | Wed: model on phone + tok/s; Hindi + JSON on day 1 |
+| **2 · Pendulum** | Live **raw gyroscope** values and sample rate. Hands-free **auto start/stop** (hold still → "Release now" → records → stops), spoken steps (offline TTS), peak/zero-crossing period → **g**, amplitude, data-quality warnings, observation table, **L–T² fit**, seconds-pendulum length. Each trial is saved as a CSV trace that **Replay** can re-analyse. | Wed: gyro; Thu: pendulum pipeline |
+| **3 · Friction** | Accelerometer tilt angle; detects the slip moment and gives **μ = tan θ**, with warnings ("tilted too fast", "tilted sideways"). This is a first version: tune the thresholds with real traces. | Sat preview |
+
+Design rules followed:
+- **No INTERNET permission.** The app is offline-only.
+- Code computes every number. The AI only sees the **Fact Sheet**, and its tool calls are validated. Invalid output falls back to the scripted flow.
+- The model runtime sits behind `ai/LlmEngine`, so it can be swapped later (MediaPipe now; llama.cpp, LiteRT-LM or NPU later).
+- Physics code (`physics/`) is pure Kotlin and unit-tested on the laptop with synthetic sensor traces.
+- Dark theme.
+
+## Step 0 — Fastest: install from GitHub Releases on the phone (no cable, no Android Studio)
+`.github/workflows/build.yml` builds the APK on GitHub's servers and runs the unit tests on every push:
+- **Push to `main`**: updates the **nightly** pre-release. You can open this link on the phone and it will always give you the latest build:
+  `https://github.com/<owner>/<repo>/releases/download/nightly/PocketScienceLab.apk`
+- **Push a tag** (`git tag v0.1; git push --tags`): creates a normal release for judges.
+  `https://github.com/<owner>/<repo>/releases/latest/download/PocketScienceLab.apk`
+
+On the phone:
+1. Open the link in Chrome. If the repo is private, you must be logged in to GitHub.
+2. Tap the APK, allow "Install unknown apps" for Chrome, then tap **Install**.
+3. **Get the model without a laptop:** in Chrome, log in to Hugging Face, accept the Gemma licence, and download the `.task` file. Then go to the app, open **AI bench → 📥 Import model**, pick the file in Downloads, and tap **Load**. After that, switch on airplane mode.
+   The app deliberately has **no INTERNET permission** and never downloads the model itself. Judges can verify it is offline-only, and no Hugging Face token is shipped inside the APK. Don't put model files in GitHub Releases: the limit is 2 GB per file, and Gemma's licence restricts redistribution.
+
+One-time setup so updates install over the old version without an uninstall: run `.\scripts\set-signing-secret.ps1` once in the repo folder. It stores this laptop's debug signing key as the repo secret `DEBUG_KEYSTORE_BASE64`, so cloud-built and laptop-built APKs share one signature.
+
+## Step 0b — Laptop + USB setup (fastest edit → test loop while coding)
+1. Install **Android Studio** (easiest), or JDK 17 plus the Android SDK (platform 35, build-tools 35.0.1, platform-tools).
+2. On the phone, go to *Settings → About phone* and tap *Build number* 7× to unlock Developer options. Then turn on **USB debugging**. vivo/iQOO phones may also need *"Install via USB"*.
+3. Connect the phone by USB and accept the "Allow USB debugging" prompt. Check with `adb devices`.
+
+## Step 1 — Get a model (pick one to start)
+The model must be a MediaPipe `.task` bundle. Gemma models on Hugging Face are gated, so log in and accept the licence first.
+- **Gemma 3 1B IT int4** (~550 MB), fast. Start here: `litert-community/Gemma3-1B-IT` → `gemma3-1b-it-int4.task`
+- **Gemma 3n E2B IT int4** (~3 GB). Better Hindi, slower: `google/gemma-3n-E2B-it-litert-preview` → `.task`
+- A Qwen 2.5 1.5B `.task` from `litert-community` can serve as a non-Gemma comparison.
+
+Keep at least two sizes. These become your **model-switching tiers** (big when cool or charging, small when hot or on low battery).
+
+## Step 2 — Build, install, push model (one command)
+```powershell
+cd C:\Users\SNA628\PocketScienceLab
+.\scripts\install.ps1 -Model C:\path\to\gemma3-1b-it-int4.task
+```
+(Without `-Model`, the script only builds and installs. To push another model later, run `.\scripts\push-model.ps1 -Model ...`.)
+
+## Step 3 — What to test on the phone (and write down)
+**AI bench** (switch to airplane mode first to prove it runs offline):
+1. Tap Refresh, then Load. Try **GPU** first; if loading fails, untick GPU (CPU).
+2. Tap **Run all 4 tests** and note TTFT, tok/s, and JSON PASS/FAIL for EN and HI.
+3. If the replies look odd (repeating text, extra role tags), toggle *"Wrap prompt in Gemma chat template"* and run again.
+4. Repeat for each model and backend. Then run `.\scripts\pull-data.ps1` to get `bench_log.csv` and compare.
+   Decision rule: choose the smallest model that gives JSON PASS in both languages and readable Hindi. If Hindi is weak, keep AI output in English and use hand-written Hindi instructions.
+
+**Pendulum:**
+1. Put the phone in a cloth pouch, tie the string, and pick 60 cm. Measure from the knot to the top of the phone. Enter the phone height; the app adds half of it.
+2. Tap **Start trial**. Pull the pouch aside a little and hold it still until you hear "Release now". Then let go and don't touch it. Recording stops automatically after about 20 s or when the swing dies out.
+3. Expect g ≈ 9.78 m/s². Repeat at 40, 80 and 100 cm, and the L–T² fit appears.
+4. Use `pull-data.ps1` to collect the traces. They are your **replay-mode** demo data, and you can use them to tune the thresholds.
+
+**Friction:** Place the phone flat on a hardcover book with its top pointing up the slope. Tap Start, then lift one end of the book **slowly**. The app announces the slip angle and μ.
+
+## Run the unit tests (laptop, no phone)
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+## Project map
+```
+app/src/main/java/com/psl/lab/
+  physics/PendulumAnalyzer.kt   period, g, amplitude, warnings, L–T² fit
+  physics/SwingDetector.kt      hands-free auto start/stop state machine
+  physics/SlipDetector.kt       slope slip detection → μ
+  physics/TraceIO.kt            CSV traces (replay mode)
+  ai/LlmEngine.kt               swappable runtime interface
+  ai/MediaPipeEngine.kt         MediaPipe LLM Inference (CPU/GPU)
+  ai/ToolCallValidator.kt       schema validation + fallback
+  ai/FactSheet.kt               fact sheet + prompts (EN/HI)
+  metrics/DeviceMetrics.kt      battery, current, %/h, thermal
+  *Activity.kt                  screens
+scripts/install.ps1, push-model.ps1, pull-data.ps1
+```
+
+## Next steps (from the locked plan)
+- Fri: replace the bench prompts with the real flow (predict → measure → results → AI decide/explain → viva). Add Hindi TTS strings.
+- Sat: `ModelTierPolicy` (switch tier using `DeviceMetrics` thermal and battery state; load/unload only between responses), metrics overlay, action log, PDF lab record (`android.graphics.pdf.PdfDocument`, no extra dependency).
+- Experiment plugin interface: wrap `PendulumAnalyzer` and `SlipDetector` as plugins (sensors, detector, analyzer, prompt template, record template).
