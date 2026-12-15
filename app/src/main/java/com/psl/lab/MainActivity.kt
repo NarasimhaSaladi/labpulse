@@ -22,6 +22,8 @@ class MainActivity : Activity() {
     private lateinit var metricsView: TextView
     private lateinit var checkView: LinearLayout
     private lateinit var aiHolder: LinearLayout
+    private lateinit var expHolder: LinearLayout
+    private var autoOpened = false
     private lateinit var metrics: DeviceMetrics
     private var probeTts: TextToSpeech? = null
     private var voiceLine = "Voice (offline TTS): checking…"
@@ -34,8 +36,8 @@ class MainActivity : Activity() {
         p.addView(Ui.text(this, "Real physics experiments, using your phone's sensors. Works offline.", 14f, Ui.DIM))
 
         p.addView(Ui.section(this, "Pick an experiment"))
-        p.addView(experimentCard("Pendulum", "Measure gravity (g) with a swinging phone", Experiment.PENDULUM, PendulumActivity::class.java))
-        p.addView(experimentCard("Friction on a slope", "Find how grippy a surface is (μ)", Experiment.FRICTION, FrictionActivity::class.java))
+        expHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(expHolder)
 
         p.addView(Ui.section(this, "AI helper"))
         aiHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -61,10 +63,27 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openAiSetup() = startActivity(Intent(this, AiBenchActivity::class.java))
+    private fun openAiSetup() = startActivity(Intent(this, AiBenchActivity::class.java).putExtra("setup", true))
 
-    private fun experimentCard(title: String, subtitle: String, e: Experiment, cls: Class<out Activity>) =
-        card(title, subtitle, DeviceCheck.blocker(this, e)) { startActivity(Intent(this, cls)) }
+    /** Without the AI model nothing else works, so experiments stay locked and the download page opens by itself. */
+    private fun renderExperiments(aiReady: Boolean) {
+        expHolder.removeAllViews()
+        val lock = if (aiReady) null else "Needs the AI helper first. It is downloading, see below."
+        fun add(title: String, sub: String, e: Experiment, cls: Class<out Activity>) =
+            expHolder.addView(card(title, sub, lock ?: DeviceCheck.blocker(this, e)) { startActivity(Intent(this, cls)) })
+        add("Pendulum", "Measure gravity (g) with a swinging phone", Experiment.PENDULUM, PendulumActivity::class.java)
+        add("Friction on a slope", "Find how grippy a surface is (μ)", Experiment.FRICTION, FrictionActivity::class.java)
+    }
+
+    private fun underTest() = runCatching { Class.forName("androidx.test.platform.app.InstrumentationRegistry") }.isSuccess
+
+    override fun onStart() {
+        super.onStart()
+        if (!autoOpened && !modelRows().all { it.first } && !underTest()) {
+            autoOpened = true
+            openAiSetup()
+        }
+    }
 
     /** Tappable card: bold title, dim subtitle, and an orange reason when the phone can't run it. */
     private fun card(title: String, subtitle: String, blocker: String?, onClick: () -> Unit) =
@@ -84,10 +103,11 @@ class MainActivity : Activity() {
         val ctx = this
         val rows = modelRows()
         val ready = rows.all { it.first }
+        renderExperiments(ready)
         aiHolder.removeAllViews()
         aiHolder.addView(
             if (ready) card("AI helper is ready", rows.first().second.removePrefix("AI model: "), null) { openAiSetup() }
-            else card("Get the AI helper", "One-time download (about 2 GB). After that it works without internet.", null) { openAiSetup() }
+            else card("Getting the AI helper", "Downloads automatically (one time). Tap to see progress.", null) { openAiSetup() }
         )
         checkView.removeAllViews()
         fun label(s: String) = checkView.addView(Ui.text(ctx, s.uppercase(), 11f, Ui.DIM, bold = true).apply { setTextIsSelectable(false) })

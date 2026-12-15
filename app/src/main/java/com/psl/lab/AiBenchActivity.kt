@@ -50,6 +50,7 @@ import java.util.concurrent.Executors
 class AiBenchActivity : Activity() {
     private companion object {
         const val REQ_MODEL = 42
+        const val EXTRA_SETUP = "setup"
         const val PREF_TOKEN = "hf_token"
         const val PREF_MODEL_ID = "model_id"
         const val PREF_INFLIGHT = "inflight"
@@ -70,6 +71,8 @@ class AiBenchActivity : Activity() {
     private lateinit var storageInfo: TextView
     private lateinit var tokenBox: EditText
     private lateinit var downloadBtn: Button
+    private lateinit var retryBtn: Button
+    private var userDeclined = false
     private lateinit var progress: ProgressBar
     @Volatile private var cancelled = false
     private var downloadThread: Thread? = null
@@ -88,24 +91,24 @@ class AiBenchActivity : Activity() {
         metrics = DeviceMetrics(this)
         downloader = ModelDownloader(modelDir())
         val p = Ui.page(this, "AI helper")
-        p.addView(Ui.text(this, "Download the AI once. After that it runs on your phone with no internet.", 14f, Ui.DIM))
+        p.addView(Ui.text(this, "The AI downloads by itself the first time. After that it runs on your phone with no internet.", 14f, Ui.DIM))
 
-        p.addView(Ui.section(this, "Step 1 · Get the AI"))
-        catalogSpinner = Spinner(this); p.addView(catalogSpinner)
-        catalogInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(catalogInfo)
+        catalogSpinner = Spinner(this)
+        catalogInfo = Ui.text(this, "", 13f, Ui.DIM)
         tokenBox = EditText(this).apply {
             hint = "Hugging Face read token (only for gated Gemma models)"
             setTextColor(Ui.FG); setHintTextColor(Ui.DIM); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(prefs().getString(PREF_TOKEN, ""))
         }
-        p.addView(tokenBox)
-        downloadBtn = Ui.button(this, "⬇ Download") { startDownload() }
-        p.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }))
+        downloadBtn = Ui.button(this, "⬇ Download") { userDeclined = false; startDownload() }
+        retryBtn = Ui.button(this, "Try the download again") { userDeclined = false; startDownload() }.apply { visibility = View.GONE }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
+        p.addView(Ui.section(this, "Getting the AI ready"))
+        status = Ui.text(this, "Checking…", 16f, Ui.ACCENT, bold = true); p.addView(status)
         p.addView(progress)
-        status = Ui.text(this, "No model loaded.", 16f, Ui.ACCENT, bold = true); p.addView(status)
-        p.addView(Ui.section(this, "Step 2 · Turn it on"))
+        p.addView(retryBtn)
+        p.addView(Ui.section(this, "Turn it on"))
         spinner = Spinner(this).apply { visibility = View.GONE }
         p.addView(spinner)
         runtimeInfo = Ui.text(this, "", 13f, Ui.DIM).apply { visibility = View.GONE }
@@ -124,6 +127,11 @@ class AiBenchActivity : Activity() {
         output = Ui.text(this, "", 15f); p.addView(output)
 
         val dev = Ui.collapsible(this, p, "Advanced and speed tests")
+        dev.addView(Ui.text(this, "Choose or download a model", 14f, Ui.ACCENT, bold = true))
+        dev.addView(catalogSpinner)
+        dev.addView(catalogInfo)
+        dev.addView(tokenBox)
+        dev.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }))
         configInfo = Ui.text(this, "", 11f, Ui.DIM); dev.addView(configInfo)
         dev.addView(Ui.text(this, "Models on this phone", 14f, Ui.ACCENT, bold = true))
         storageInfo = Ui.text(this, "", 12f, mono = true); dev.addView(storageInfo)
@@ -220,8 +228,8 @@ class AiBenchActivity : Activity() {
         updateCatalogInfo()
         downloader.installed(selectedSpec())?.let { selectModel(it.name) }
         if (all.none { downloader.installed(it) != null } && models.isEmpty()) {
-            status.text = "No model on this phone yet. Pick one above and tap Download (needs internet once)."
-        }
+            status.text = "The AI is not on this phone yet."
+        } else if (downloadThread == null) status.text = "✅ The AI is on this phone."
     }
 
     private fun selectedSpec(): ModelSpec = config.models[catalogSpinner.selectedItemPosition.coerceIn(0, config.models.size - 1)]
@@ -236,6 +244,18 @@ class AiBenchActivity : Activity() {
         catalogInfo.text = "$state\nRuntime: ${s.runtime?.label ?: "?"} · ${s.backend.uppercase()} · ${s.note}" + if (s.gated) "\nAccept licence at ${s.pageUrl}" else ""
         tokenBox.visibility = if (s.gated) View.VISIBLE else View.GONE
         downloadBtn.isEnabled = downloadThread == null
+        retryBtn.visibility = if (downloadThread == null && downloader.installed(s) == null) View.VISIBLE else View.GONE
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Download on its own when no model is on the phone; the student never has to press Download.
+        val s = selectedSpec()
+        if (!userDeclined && intent.getBooleanExtra(EXTRA_SETUP, false) && downloadThread == null && downloader.installed(s) == null) {
+            if (s.gated && tokenBox.text.isBlank()) {
+                status.text = "${s.title} needs a Hugging Face token. Open Advanced to add it, or switch to an open model."
+            } else startDownload()
+        }
     }
 
     /** Pre-flight checks that need Android APIs; the downloader itself re-checks storage and verifies the file. */
@@ -269,7 +289,7 @@ class AiBenchActivity : Activity() {
             .setTitle("Download ${spec.title}?")
             .setMessage(warnings.joinToString("\n\n"))
             .setPositiveButton("Download anyway") { _, _ -> runDownload(spec, token) }
-            .setNegativeButton("Not now", null)
+            .setNegativeButton("Not now") { _, _ -> userDeclined = true; status.text = "Waiting. Tap “Try the download again” when ready." }
             .show()
     }
 
@@ -298,11 +318,12 @@ class AiBenchActivity : Activity() {
                 when (r) {
                     is DownloadResult.Ready -> {
                         refreshModels(); selectModel(r.file.name)
-                        status.text = if (r.alreadyPresent) "Already on this phone. Tap Load."
-                        else "✅ Downloaded and verified ${r.file.name}. You can go offline now. Tap Load."
+                        status.text = if (r.alreadyPresent) "AI is on this phone and ready."
+                        else "✅ AI downloaded and checked. You can go offline now."
+                        if (intent.getBooleanExtra(EXTRA_SETUP, false)) finish()
                     }
                     is DownloadResult.Failed -> status.text = "❌ ${r.reason}"
-                    DownloadResult.Cancelled -> status.text = "Download paused. Tap Download to resume."
+                    DownloadResult.Cancelled -> status.text = "Download paused."
                 }
                 updateCatalogInfo()
             }
@@ -313,7 +334,7 @@ class AiBenchActivity : Activity() {
     }
 
     private fun cancelDownload() {
-        if (downloadThread == null) status.text = "No download running." else cancelled = true
+        if (downloadThread == null) status.text = "No download running." else { cancelled = true; userDeclined = true }
     }
 
     private fun deleteSelected() {
