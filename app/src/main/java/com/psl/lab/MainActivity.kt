@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.psl.lab.ai.ModelConfig
 import com.psl.lab.ai.ModelDownloader
@@ -19,7 +20,7 @@ import java.util.Locale
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var metricsView: TextView
-    private lateinit var checkView: TextView
+    private lateinit var checkView: LinearLayout
     private lateinit var metrics: DeviceMetrics
     private var probeTts: TextToSpeech? = null
     private var voiceLine = "Voice (offline TTS): checking…"
@@ -27,21 +28,26 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         metrics = DeviceMetrics(this)
-        val p = Ui.page(this, "LabPulse — Day 1 test kit")
-        p.addView(Ui.text(this, "Offline physics lab partner. Test the risky parts first.", color = Ui.DIM))
+        val p = Ui.page(this, "LabPulse")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        p.addView(Ui.text(this, "A physics lab in your pocket · offline", 14f, Ui.DIM))
         p.addView(Ui.text(this, "Version $version", 12f, Ui.DIM))
-        p.addView(Ui.button(this, "1 · AI bench — load on-device model, tok/s, TTFT, Hindi, JSON") {
+
+        p.addView(Ui.section(this, "Experiments"))
+        p.addView(experimentCard("Pendulum", "Phone as the bob · gyroscope → period → g", Experiment.PENDULUM, PendulumActivity::class.java))
+        p.addView(experimentCard("Friction on a slope", "Accelerometer · tilt angle at slip → μ", Experiment.FRICTION, FrictionActivity::class.java))
+
+        p.addView(Ui.section(this, "AI lab partner"))
+        p.addView(card("AI bench", "Load the on-device model · speed, Hindi, JSON check", null) {
             startActivity(Intent(this, AiBenchActivity::class.java))
         })
-        p.addView(experimentButton("2 · Pendulum — raw gyroscope → period → g (auto start/stop)", Experiment.PENDULUM, PendulumActivity::class.java))
-        p.addView(experimentButton("3 · Friction on a slope — tilt angle at slip → μ", Experiment.FRICTION, FrictionActivity::class.java))
 
-        p.addView(Ui.text(this, "Phone check", 17f, Ui.ACCENT, bold = true))
-        checkView = Ui.text(this, "", 13f, mono = true); p.addView(checkView)
-        metricsView = Ui.text(this, "", 13f, Ui.DIM, mono = true)
+        p.addView(Ui.section(this, "Your phone"))
+        checkView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(Ui.card(this).apply { addView(checkView) })
+        metricsView = Ui.text(this, "", 12f, Ui.DIM, mono = true)
         p.addView(metricsView)
-        p.addView(Ui.text(this, "Files (traces, bench log) → ${getExternalFilesDir(null)?.absolutePath}", 12f, Ui.DIM))
+        p.addView(Ui.text(this, "Saved files (traces, bench log):\n${getExternalFilesDir(null)?.absolutePath}", 11f, Ui.DIM))
 
         renderCheck()
         probeTts = TextToSpeech(this) { st ->
@@ -55,40 +61,56 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun experimentButton(label: String, e: Experiment, cls: Class<out Activity>) =
-        DeviceCheck.blocker(this, e).let { blocker ->
-            Ui.button(this, if (blocker == null) label else "$label\n⛔ $blocker") {
-                startActivity(Intent(this, cls))
-            }.apply { isEnabled = blocker == null }
+    private fun experimentCard(title: String, subtitle: String, e: Experiment, cls: Class<out Activity>) =
+        card(title, subtitle, DeviceCheck.blocker(this, e)) { startActivity(Intent(this, cls)) }
+
+    /** Tappable card: bold title, dim subtitle, and an orange reason when the phone can't run it. */
+    private fun card(title: String, subtitle: String, blocker: String?, onClick: () -> Unit) =
+        Ui.card(this, tappable = true, enabled = blocker == null).apply {
+            fun line(s: String, size: Float, color: Int, bold: Boolean = false) =
+                Ui.text(this@MainActivity, s, size, color, bold).apply { setTextIsSelectable(false) }
+            addView(line(title, 17f, if (blocker == null) Ui.FG else Ui.DISABLED_FG, true))
+            addView(line(subtitle, 13f, Ui.DIM))
+            if (blocker != null) addView(line("⛔ $blocker", 12f, Ui.WARN))
+            else addView(line("Open  ›", 13f, Ui.ACCENT, true))
+            isEnabled = blocker == null
+            isClickable = blocker == null
+            if (blocker == null) setOnClickListener { onClick() }
         }
 
     private fun renderCheck() {
-        checkView.text = buildString {
-            DeviceCheck.sensors(this@MainActivity).forEach { s ->
-                append(if (s.available) "✓ " else "✗ ").append(s.label)
-                if (s.available && s.maxRateHz > 0) append(" · up to ${s.maxRateHz} Hz")
-                appendLine()
-            }
-            appendLine((if (DeviceCheck.hasMicrophone(this@MainActivity)) "✓" else "✗") + " Microphone (planned: spoken viva answers)")
-            appendLine(voiceLine)
-            val m = metrics.snapshot()
-            appendLine((if (m.currentMa != null) "✓" else "✗") + " Battery current reading (for %/hour metric)")
-            appendLine((if (m.thermalStatus != "n/a") "✓" else "✗") + " Thermal status API (for model switching)")
-            append(modelLine())
+        val ctx = this
+        checkView.removeAllViews()
+        fun label(s: String) = checkView.addView(Ui.text(ctx, s.uppercase(), 11f, Ui.DIM, bold = true).apply { setTextIsSelectable(false) })
+        fun row(ok: Boolean, s: String, d: String = "") = checkView.addView(Ui.statusRow(ctx, ok, s, d))
+
+        label("Sensors")
+        DeviceCheck.sensors(ctx).forEach { s ->
+            row(s.available, s.label, if (s.available && s.maxRateHz > 0) "${s.maxRateHz} Hz" else "")
         }
+        label("Voice")
+        row(DeviceCheck.hasMicrophone(ctx), "Microphone", "viva answers")
+        val voiceOk = !voiceLine.startsWith("✗")
+        row(voiceOk, voiceLine.removePrefix("✗ ").removePrefix("Voice: "))
+        label("Power")
+        val m = metrics.snapshot()
+        row(m.currentMa != null, "Battery current", "%/hour")
+        row(m.thermalStatus != "n/a", "Thermal status", "model switching")
+        label("AI model")
+        modelRows().forEach { (ok, s) -> row(ok, s) }
     }
 
     /** Which models from models.json are already on the phone (cheap size check; AI bench can verify SHA-256). */
-    private fun modelLine(): String {
+    private fun modelRows(): List<Pair<Boolean, String>> {
         val config = runCatching {
             ModelConfig.load({ assets.open(ModelConfig.FILE_NAME).bufferedReader().use { it.readText() } },
                 File(getExternalFilesDir(null), ModelConfig.FILE_NAME))
-        }.getOrElse { return "✗ AI model list unreadable: ${it.message}" }
+        }.getOrElse { return listOf(false to "AI model list unreadable: ${it.message}") }
         val ready = ModelDownloader(File(getExternalFilesDir(null), "models")).inventory(config.models)
             .filter { it.spec != null && it.state.usable }
-        return if (ready.isEmpty()) "✗ AI model: none on this phone yet (AI bench → Download)"
-        else "✓ AI model on phone: " + ready.joinToString(", ") {
-            it.spec!!.title.substringBefore(" ·") + if (it.state == ModelState.VERIFIED) " (verified)" else ""
+        return if (ready.isEmpty()) listOf(false to "AI model: none yet · open AI bench → Download")
+        else ready.map {
+            true to ("AI model: " + it.spec!!.title.substringBefore(" ·") + if (it.state == ModelState.VERIFIED) " (verified)" else "")
         }
     }
 

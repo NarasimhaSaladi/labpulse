@@ -25,9 +25,9 @@ object DeviceCheck {
 
     private val SENSORS = listOf(
         "Gyroscope (pendulum)" to Sensor.TYPE_GYROSCOPE,
-        "Accelerometer (friction, tilt)" to Sensor.TYPE_ACCELEROMETER,
+        "Accelerometer (friction)" to Sensor.TYPE_ACCELEROMETER,
         "Magnetometer (planned)" to Sensor.TYPE_MAGNETIC_FIELD,
-        "Ambient light (planned: light experiment)" to Sensor.TYPE_LIGHT,
+        "Ambient light (planned)" to Sensor.TYPE_LIGHT,
         "Proximity (planned)" to Sensor.TYPE_PROXIMITY,
     )
 

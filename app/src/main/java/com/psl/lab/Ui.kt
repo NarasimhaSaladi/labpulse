@@ -76,6 +76,36 @@ object Ui {
         layoutParams = margins(a, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    const val CARD = 0xFF161616.toInt()
+    const val OK = 0xFF4CD964.toInt()
+
+    /** Dark rounded card; [tappable] cards get a yellow outline. */
+    fun card(a: Activity, tappable: Boolean = false, enabled: Boolean = true) = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply {
+            setColor(CARD); cornerRadius = dp(a, 16).toFloat()
+            if (tappable) setStroke(dp(a, 1), if (enabled) ACCENT else DISABLED)
+        }
+        setPadding(dp(a, 16), dp(a, 12), dp(a, 16), dp(a, 12))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(0, dp(a, 6), 0, dp(a, 6)) }
+    }
+
+    fun section(a: Activity, title: String) =
+        text(a, title.uppercase(), 12f, ACCENT, bold = true).apply {
+            letterSpacing = 0.12f
+            setPadding(dp(a, 4), dp(a, 18), 0, dp(a, 2))
+        }
+
+    /** One status line: coloured mark, label, and a dim detail on the right. */
+    fun statusRow(a: Activity, ok: Boolean, label: String, detail: String = "") = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        addView(text(a, if (ok) "✓" else "✗", 15f, if (ok) OK else WARN, bold = true).apply { minWidth = dp(a, 22) })
+        addView(text(a, label, 14f).apply { setTextIsSelectable(false) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (detail.isNotEmpty()) addView(text(a, detail, 12f, DIM, mono = true).apply { setTextIsSelectable(false) })
+    }
+
     fun row(a: Activity, vararg views: View) = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL
         views.forEach { addView(it, margins(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))) }
