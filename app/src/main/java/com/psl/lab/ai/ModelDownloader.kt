@@ -24,20 +24,52 @@ data class ModelSpec(
     val backend: String = "gpu",
     /** "gemma" wraps prompts in the Gemma turn markup (MediaPipe only); "none" sends plain text. */
     val chatTemplate: String = "none",
+    /** Expected SHA-256 from models.json. Lets imported / USB-pushed copies be verified offline. */
+    val sha256: String? = null,
+    /** KV-cache size (prompt + answer tokens); null = [EngineSettings.DEFAULT_CONTEXT]. */
+    val contextTokens: Int? = null,
+    /** CPU decode threads; null = the phone's fast cores. */
+    val cpuThreads: Int? = null,
 ) {
     val runtime: Runtime? get() = Runtime.forFileName(fileName)
 
     companion object {
         fun hf(id: String, title: String, repo: String, file: String, approxBytes: Long, gated: Boolean, note: String,
-               backend: String = "gpu", chatTemplate: String = "none") = ModelSpec(
+               backend: String = "gpu", chatTemplate: String = "none", sha256: String? = null,
+               contextTokens: Int? = null, cpuThreads: Int? = null) = ModelSpec(
             id, title, file, approxBytes, gated, note,
             downloadUrl = "https://huggingface.co/$repo/resolve/main/$file",
             metaUrl = "https://huggingface.co/api/models/$repo/tree/main",
             pageUrl = "https://huggingface.co/$repo",
             backend = backend,
             chatTemplate = chatTemplate,
+            sha256 = sha256,
+            contextTokens = contextTokens,
+            cpuThreads = cpuThreads,
         )
     }
+}
+
+/** What is stored for one file in the models folder (see [ModelDownloader.inventory]). */
+enum class ModelState(val label: String, val usable: Boolean) {
+    VERIFIED("✅ verified (SHA-256 matches)", true),
+    SIZE_OK("☑ size matches, checksum not checked yet (tap Verify)", true),
+    INCOMPLETE("⏸ partial download (Download resumes it)", false),
+    WRONG_SIZE("⚠ wrong size: incomplete copy or a different file", false),
+    CORRUPT("❌ checksum mismatch: delete and download again", false),
+    UNLISTED("• not in the model list (can still be loaded)", true),
+}
+
+data class StoredModel(val file: File, val bytes: Long, val spec: ModelSpec?, val state: ModelState)
+
+sealed class VerifyResult {
+    data class Verified(val sha256: String) : VerifyResult()
+    data class Mismatch(val expected: String, val actual: String) : VerifyResult()
+    /** No reference hash is known (not in models.json and never downloaded by the app). */
+    data class NoReference(val actual: String) : VerifyResult()
+    data class WrongSize(val have: Long, val expected: Long) : VerifyResult()
+    object Missing : VerifyResult()
+    object Cancelled : VerifyResult()
 }
 
 sealed class DownloadResult {
@@ -59,21 +91,98 @@ class ModelDownloader(private val dir: File, private val safetyMarginBytes: Long
     private fun partFor(spec: ModelSpec) = File(dir, spec.fileName + ".part")
     private fun markerFor(spec: ModelSpec) = File(dir, spec.fileName + ".ok")
 
-    /** Verified file on disk, or null. Cheap: compares size with the marker written after verification. */
+    /** Usable file on disk, or null. Cheap (no hashing): see [stateOf]. */
     fun installed(spec: ModelSpec): File? {
         val f = fileFor(spec)
-        val m = markerFor(spec)
-        if (!f.isFile) return null
-        // Imported / adb-pushed copies have no marker; accept them when the size matches the catalog exactly.
-        if (!m.isFile) return if (f.length() == spec.approxBytes) f else null
-        val size = m.readText().trim().split(' ').firstOrNull()?.toLongOrNull()
-        return if (size == f.length()) f else null
+        return if (f.isFile && stateOf(f, spec).usable) f else null
+    }
+
+    /** Marker "<size> <sha256|unverified|mismatch>" written after a download or a Verify. */
+    private fun readMarker(f: File): Pair<Long?, String?>? {
+        val m = File(f.path + ".ok")
+        if (!m.isFile) return null
+        val parts = m.readText().trim().split(' ')
+        return parts.getOrNull(0)?.toLongOrNull() to parts.getOrNull(1)
+    }
+
+    private fun stateOf(f: File, spec: ModelSpec?): ModelState {
+        if (spec == null) return ModelState.UNLISTED
+        val size = f.length()
+        val marker = readMarker(f)
+        if (marker == null) {
+            // Imported / adb-pushed copies have no marker; accept them when the size matches the list exactly.
+            return if (size == spec.approxBytes) ModelState.SIZE_OK else ModelState.WRONG_SIZE
+        }
+        val (markedSize, sha) = marker
+        return when {
+            markedSize != size -> ModelState.WRONG_SIZE
+            sha == "mismatch" -> ModelState.CORRUPT
+            sha != null && HEX64.matches(sha) ->
+                if (spec.sha256 != null && !spec.sha256.equals(sha, ignoreCase = true)) ModelState.CORRUPT else ModelState.VERIFIED
+            else -> ModelState.SIZE_OK
+        }
+    }
+
+    /** Every model file (and partial download) in the folder, matched against the model list. */
+    fun inventory(specs: List<ModelSpec>): List<StoredModel> {
+        val files = dir.listFiles()?.filter { it.isFile } ?: return emptyList()
+        return files.mapNotNull { f ->
+            when {
+                f.name.endsWith(".part") -> {
+                    val spec = specs.firstOrNull { it.fileName == f.name.removeSuffix(".part") }
+                    StoredModel(f, f.length(), spec, ModelState.INCOMPLETE)
+                }
+                Runtime.forFileName(f.name) != null -> {
+                    val spec = specs.firstOrNull { it.fileName == f.name }
+                    StoredModel(f, f.length(), spec, stateOf(f, spec))
+                }
+                else -> null
+            }
+        }.sortedBy { it.file.name }
+    }
+
+    /**
+     * Reason a file must not be loaded, or null if it's fine. Loading a truncated model can crash the
+     * native runtime (killing the app), so this is checked before every Load.
+     */
+    fun loadBlocker(f: File, spec: ModelSpec?): String? {
+        if (!f.isFile) return "${f.name} is missing."
+        if (spec == null) return null
+        if (spec.approxBytes > 0 && f.length() != spec.approxBytes) {
+            return "%s is incomplete or a different file: %.1f MB on the phone, %.1f MB expected. Delete it and download again."
+                .format(f.name, f.length() / 1e6, spec.approxBytes / 1e6)
+        }
+        if (f.parentFile == dir && stateOf(f, spec) == ModelState.CORRUPT) {
+            return "${f.name} failed the checksum check. Delete it and download again."
+        }
+        return null
+    }
+
+    /** Re-hashes the stored file (takes ~10-30 s per GB) and records the result for [inventory]. */
+    fun verify(spec: ModelSpec, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }, isCancelled: () -> Boolean = { false }): VerifyResult {
+        val f = fileFor(spec)
+        if (!f.isFile) return VerifyResult.Missing
+        if (spec.approxBytes > 0 && f.length() != spec.approxBytes) return VerifyResult.WrongSize(f.length(), spec.approxBytes)
+        val actual = sha256(f, isCancelled, onProgress) ?: return VerifyResult.Cancelled
+        val expected = spec.sha256 ?: readMarker(f)?.second?.takeIf { HEX64.matches(it) }
+            ?: return VerifyResult.NoReference(actual)
+        return if (actual.equals(expected, ignoreCase = true)) {
+            markerFor(spec).writeText("${f.length()} $actual")
+            VerifyResult.Verified(actual)
+        } else {
+            markerFor(spec).writeText("${f.length()} mismatch")
+            VerifyResult.Mismatch(expected, actual)
+        }
     }
 
     fun partialBytes(spec: ModelSpec): Long = partFor(spec).let { if (it.isFile) it.length() else 0L }
 
-    fun delete(spec: ModelSpec) {
-        fileFor(spec).delete(); partFor(spec).delete(); markerFor(spec).delete()
+    fun delete(spec: ModelSpec) = deleteFile(fileFor(spec))
+
+    /** Deletes a model file together with its partial download and marker. */
+    fun deleteFile(f: File) {
+        val base = f.path.removeSuffix(".part")
+        File(base).delete(); File("$base.part").delete(); File("$base.ok").delete()
     }
 
     fun download(
@@ -94,7 +203,7 @@ class ModelDownloader(private val dir: File, private val safetyMarginBytes: Long
             return DownloadResult.Failed("No internet connection (${e.message}). Connect to Wi-Fi; download is needed only once.")
         }
         val expectedSize = meta?.first
-        val expectedSha = meta?.second
+        val expectedSha = meta?.second ?: spec.sha256
 
         val part = partFor(spec)
         var have = partialBytes(spec)
@@ -231,8 +340,11 @@ class ModelDownloader(private val dir: File, private val safetyMarginBytes: Long
         return done
     }
 
-    private fun sha256(f: File, isCancelled: () -> Boolean): String? {
+    private fun sha256(f: File, isCancelled: () -> Boolean, onProgress: (Long, Long) -> Unit = { _, _ -> }): String? {
         val md = MessageDigest.getInstance("SHA-256")
+        val total = f.length()
+        var done = 0L
+        var lastReport = 0L
         f.inputStream().use { input ->
             val buf = ByteArray(1 shl 20)
             while (true) {
@@ -240,8 +352,15 @@ class ModelDownloader(private val dir: File, private val safetyMarginBytes: Long
                 val n = input.read(buf)
                 if (n < 0) break
                 md.update(buf, 0, n)
+                done += n
+                if (done - lastReport >= 20_000_000L) { lastReport = done; onProgress(done, total) }
             }
         }
+        onProgress(done, total)
         return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        val HEX64 = Regex("[0-9a-fA-F]{64}")
     }
 }

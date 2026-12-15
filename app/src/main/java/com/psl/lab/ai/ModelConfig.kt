@@ -72,11 +72,21 @@ data class ModelConfig(
             val note = o.optString("note", "")
             val repo = o.optString("repo", "").trim()
             val url = o.optString("url", "").trim()
+            val sha = o.optString("sha256", "").trim().lowercase().ifEmpty { null }
+            if (sha != null && !ModelDownloader.HEX64.matches(sha)) throw IllegalArgumentException("$id: \"sha256\" must be 64 hex characters")
+            fun optInt(key: String, range: IntRange): Int? {
+                if (!o.has(key) || o.isNull(key)) return null
+                val v = o.optInt(key, Int.MIN_VALUE)
+                if (v !in range) throw IllegalArgumentException("$id: \"$key\" must be a whole number ${range.first}-${range.last}")
+                return v
+            }
+            val ctx = optInt("contextTokens", 256..32768)
+            val threads = optInt("cpuThreads", 1..16)
             return when {
-                repo.isNotEmpty() -> ModelSpec.hf(id, title, repo, file, bytes, gated, note, backend, template)
+                repo.isNotEmpty() -> ModelSpec.hf(id, title, repo, file, bytes, gated, note, backend, template, sha, ctx, threads)
                 url.startsWith("https://") || url.startsWith("http://") ->
                     ModelSpec(id, title, file, bytes, gated, note, downloadUrl = url, metaUrl = null, pageUrl = url,
-                        backend = backend, chatTemplate = template)
+                        backend = backend, chatTemplate = template, sha256 = sha, contextTokens = ctx, cpuThreads = threads)
                 else -> throw IllegalArgumentException("$id: needs \"repo\" (Hugging Face) or an http(s) \"url\"")
             }
         }

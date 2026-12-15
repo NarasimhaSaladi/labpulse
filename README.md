@@ -21,12 +21,10 @@ Design rules followed:
 - **Device checks at runtime.** A sideloaded APK ignores the manifest's `<uses-feature>`, so the home screen runs a **Phone check**. It covers gyroscope, accelerometer, light, proximity, magnetometer, microphone, offline voice (English and Hindi), battery-current reading and the thermal API. An experiment whose sensor is missing is disabled and shows the reason. A slow sensor rate (<50 Hz) produces a warning. If no voice is available, the instructions are shown as text only.
 
 ## Step 0 — Fastest: install from GitHub Releases on the phone (no cable, no Android Studio)
-`.github/workflows/build.yml` builds the APK on GitHub's servers and runs the unit tests on every push:
-- **Push to `main`**: updates the **nightly** pre-release. You can open this link on the phone and it will always give you the latest build:
-  `https://github.com/<owner>/<repo>/releases/download/nightly/PocketScienceLab.apk`
-- **Push a tag** (`git tag v0.1; git push --tags`): creates a normal release for judges.
-  `https://github.com/<owner>/<repo>/releases/latest/download/PocketScienceLab.apk`
-
+`.github/workflows/build.yml` runs on GitHub's servers:
+- **Every push and PR:** unit tests and lint; a release APK with 17 **safety checks** (`scripts/ci/check_apk.py`: size, signature, permission allowlist, not debuggable, no backup, no cleartext HTTP, ZIP integrity, both AI runtimes, no bundled model weights, no secrets, valid `models.json`, …); **on-device tests on an Android emulator** (app smoke, real HTTPS download → cancel → resume → verify → corrupt → delete).
+- **Push to `main`, and only if every job passed:** publishes **one** release `v0.1.<commit count>` with `LabPulse.apk` and `LabPulse.apk.sha256`, with notes written by `scripts/ci/release_notes.py` (install steps, version, APK SHA-256, signing cert, test counts, changes since the last release). **All older releases and tags are deleted**, so only the latest exists. The phone link never changes:
+  `https://github.com/<owner>/<repo>/releases/latest/download/LabPulse.apk`
 On the phone:
 1. Open the link in Chrome. If the repo is private, you must be logged in to GitHub.
 2. Tap the APK, allow "Install unknown apps" for Chrome, then tap **Install**.

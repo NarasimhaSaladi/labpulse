@@ -12,10 +12,17 @@ android {
         applicationId = "com.psl.lab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1-day1"
-        // Phones only: LiteRT-LM ships arm64/x86_64 libs, and dropping other ABIs roughly halves the APK.
-        ndk { abiFilters += "arm64-v8a" }
+        // versionCode = number of commits, so laptop and GitHub builds of the same commit match and newer
+        // commits always install over older ones (Android refuses downgrades). Override: -Plabpulse.versionCode=N
+        val commits = runCatching {
+            providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+        }.getOrDefault(1)
+        versionCode = (findProperty("labpulse.versionCode") as String?)?.toInt() ?: commits
+        versionName = (findProperty("labpulse.versionName") as String?) ?: "0.1.$commits"
+        // Phones only by default (LiteRT-LM ships arm64/x86_64 libs; fewer ABIs = smaller APK).
+        // Emulator tests: -Plabpulse.abis=x86_64
+        ndk { abiFilters += ((findProperty("labpulse.abis") as String?) ?: "arm64-v8a").split(',').map { it.trim() } }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -27,6 +34,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint {
+        // androidx.lifecycle's lint detector crashes on Kotlin 2.3 code (IncompatibleClassChangeError, a lint bug).
+        // We don't use LiveData, so this check has nothing to find.
+        disable += "NullSafeMutableLiveData"
     }
 }
 
@@ -45,4 +57,9 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+
+    // On-device tests (emulator in CI, or a USB phone): scripts/device-test.ps1
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

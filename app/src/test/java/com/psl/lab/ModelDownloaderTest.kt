@@ -3,6 +3,8 @@ package com.psl.lab
 import com.psl.lab.ai.DownloadResult
 import com.psl.lab.ai.ModelDownloader
 import com.psl.lab.ai.ModelSpec
+import com.psl.lab.ai.ModelState
+import com.psl.lab.ai.VerifyResult
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -139,5 +141,59 @@ class ModelDownloaderTest {
         val s = spec(); server.close()
         val r = ModelDownloader(dir, 0).download(s, null)
         assertTrue(r is DownloadResult.Failed && r.reason.startsWith("No internet"))
+    }
+
+    // ---- stored files: inventory, offline verify, load guard ----
+
+    private fun pushed(spec: ModelSpec, bytes: ByteArray = body) = File(dir, spec.fileName).apply { writeBytes(bytes) }
+
+    @Test fun pushedCopyIsVerifiedOfflineAgainstConfigHash() {
+        val d = ModelDownloader(dir, 0)
+        val s = spec().copy(sha256 = sha)
+        pushed(s)
+        assertEquals(ModelState.SIZE_OK, d.inventory(listOf(s)).single().state)
+        assertTrue(d.verify(s) is VerifyResult.Verified)
+        assertEquals(ModelState.VERIFIED, d.inventory(listOf(s)).single().state)
+        assertNull(d.loadBlocker(d.fileFor(s), s))
+    }
+
+    @Test fun sameSizeCorruptCopyIsCaughtAndBlocked() {
+        val d = ModelDownloader(dir, 0)
+        val s = spec().copy(sha256 = sha)
+        pushed(s, body.copyOf().also { it[1234] = (it[1234] + 1).toByte() })
+        assertTrue(d.verify(s) is VerifyResult.Mismatch)
+        assertEquals(ModelState.CORRUPT, d.inventory(listOf(s)).single().state)
+        assertNull(d.installed(s))
+        assertTrue(d.loadBlocker(d.fileFor(s), s)!!.contains("checksum"))
+        // A fresh download replaces it.
+        assertTrue(d.download(s, null) is DownloadResult.Ready)
+        assertEquals(ModelState.VERIFIED, d.inventory(listOf(s)).single().state)
+    }
+
+    @Test fun truncatedCopyIsBlockedBeforeLoad() {
+        val d = ModelDownloader(dir, 0)
+        val s = spec()
+        pushed(s, body.copyOfRange(0, 1000))
+        assertEquals(ModelState.WRONG_SIZE, d.inventory(listOf(s)).single().state)
+        assertTrue(d.verify(s) is VerifyResult.WrongSize)
+        assertTrue(d.loadBlocker(d.fileFor(s), s)!!.contains("incomplete"))
+    }
+
+    @Test fun inventoryShowsPartialAndUnlistedFiles() {
+        val d = ModelDownloader(dir, 0)
+        File(dir, "m.task.part").writeBytes(ByteArray(10))
+        File(dir, "other.litertlm").writeBytes(ByteArray(5))
+        File(dir, "notes.txt").writeText("ignored")
+        val inv = d.inventory(listOf(spec())).associate { it.file.name to it.state }
+        assertEquals(mapOf("m.task.part" to ModelState.INCOMPLETE, "other.litertlm" to ModelState.UNLISTED), inv)
+        d.deleteFile(File(dir, "m.task.part"))
+        assertFalse(File(dir, "m.task.part").exists())
+    }
+
+    @Test fun configHashIsUsedWhenServerHasNoMetadata() {
+        val d = ModelDownloader(dir, 0)
+        val noMeta = spec().copy(metaUrl = null, sha256 = "0".repeat(64))
+        val r = d.download(noMeta, null)
+        assertTrue(r is DownloadResult.Failed && r.reason.contains("checksum"))
     }
 }

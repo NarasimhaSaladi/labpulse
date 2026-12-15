@@ -24,6 +24,11 @@ class ModelConfigTest {
         assertEquals("cpu", c.byId("qwen35-2b-cpu")!!.backend)
         // Both runtimes are represented.
         assertTrue(c.models.any { it.runtime == Runtime.MEDIAPIPE })
+        // Open models must carry size + hash so skip-if-present and offline Verify work.
+        c.models.filter { !it.gated }.forEach {
+            assertTrue("${it.id} needs bytes", it.approxBytes > 0)
+            assertTrue("${it.id} needs sha256", it.sha256?.length == 64)
+        }
     }
 
     @Test fun runtimeFollowsFileExtension() {
@@ -41,6 +46,10 @@ class ModelConfigTest {
         assertNull(m.metaUrl)
         assertEquals("gpu", m.backend)
         assertEquals(0L, m.approxBytes)
+        assertNull(m.contextTokens)
+        val tuned = ModelConfig.parse("""{"models":[{"id":"m","file":"m.task","repo":"a/b","contextTokens":2048,"cpuThreads":3}]}""", "t").default!!
+        assertEquals(2048, tuned.contextTokens)
+        assertEquals(3, tuned.cpuThreads)
     }
 
     @Test fun rejectsBadEntriesWithReadableReasons() {
@@ -53,6 +62,9 @@ class ModelConfigTest {
         assertTrue(reason("""{"models":[{"id":"a","file":"a.task"}]}""").contains("repo"))
         assertTrue(reason("""{"models":[{"id":"a","file":"../a.task","repo":"r/x"}]}""").contains("file name"))
         assertTrue(reason("""{"models":[{"id":"a","file":"a.task","repo":"r/x","backend":"npu"}]}""").contains("backend"))
+        assertTrue(reason("""{"models":[{"id":"a","file":"a.task","repo":"r/x","sha256":"abc"}]}""").contains("sha256"))
+        assertTrue(reason("""{"models":[{"id":"a","file":"a.task","repo":"r/x","contextTokens":10}]}""").contains("contextTokens"))
+        assertTrue(reason("""{"models":[{"id":"a","file":"a.task","repo":"r/x","cpuThreads":64}]}""").contains("cpuThreads"))
         assertTrue(reason("""{"models":[{"id":"a","file":"a.task","repo":"r/x"},{"id":"a","file":"b.task","repo":"r/x"}]}""").contains("duplicate"))
         assertTrue(reason("""{"default":"zz","models":[{"id":"a","file":"a.task","repo":"r/x"}]}""").contains("default"))
     }

@@ -9,6 +9,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.text.InputType
@@ -26,6 +28,7 @@ import com.psl.lab.ai.Decision
 import com.psl.lab.ai.DownloadResult
 import com.psl.lab.ai.Engines
 import com.psl.lab.ai.FactSheet
+import com.psl.lab.ai.GenOptions
 import com.psl.lab.ai.LiteRtLmEngine
 import com.psl.lab.ai.LlmEngine
 import com.psl.lab.ai.ModelConfig
@@ -34,6 +37,7 @@ import com.psl.lab.ai.ModelSpec
 import com.psl.lab.ai.Prompts
 import com.psl.lab.ai.Runtime
 import com.psl.lab.ai.ToolCallValidator
+import com.psl.lab.ai.VerifyResult
 import com.psl.lab.metrics.DeviceMetrics
 import java.io.File
 import java.util.concurrent.Executors
@@ -47,10 +51,12 @@ class AiBenchActivity : Activity() {
         const val REQ_MODEL = 42
         const val PREF_TOKEN = "hf_token"
         const val PREF_MODEL_ID = "model_id"
+        const val PREF_INFLIGHT = "inflight"
         val MODEL_EXTS = Runtime.EXTENSIONS
     }
 
     private val exec = Executors.newSingleThreadExecutor()
+    private val uiHandler = Handler(Looper.getMainLooper())
     private var engine: LlmEngine? = null
     private lateinit var metrics: DeviceMetrics
     private lateinit var downloader: ModelDownloader
@@ -59,6 +65,7 @@ class AiBenchActivity : Activity() {
     private lateinit var runtimeInfo: TextView
     private lateinit var catalogSpinner: Spinner
     private lateinit var catalogInfo: TextView
+    private lateinit var storageInfo: TextView
     private lateinit var tokenBox: EditText
     private lateinit var downloadBtn: Button
     private lateinit var progress: ProgressBar
@@ -95,7 +102,12 @@ class AiBenchActivity : Activity() {
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
         p.addView(progress)
         p.addView(Ui.button(this, "📥 Offline fallback: import a model file from phone storage") { pickModel() })
-        p.addView(Ui.text(this, "Models live in: ${modelDir().absolutePath}", 11f, Ui.DIM))
+
+        p.addView(Ui.text(this, "📦 Models on this phone", 16f, Ui.ACCENT, bold = true))
+        storageInfo = Ui.text(this, "", 12f, mono = true); p.addView(storageInfo)
+        p.addView(Ui.row(this,
+            Ui.button(this, "Verify selected (SHA-256)") { verifySelected() },
+            Ui.button(this, "Re-scan") { refreshModels() }))
 
         p.addView(Ui.text(this, "2 · Load and benchmark", 16f, Ui.ACCENT, bold = true))
         spinner = Spinner(this); p.addView(spinner)
@@ -120,6 +132,27 @@ class AiBenchActivity : Activity() {
         loadConfig()
         refreshModels()
         setupCatalog()
+        checkPreviousCrash()
+    }
+
+    // ---------------- crash guard: a native crash in the runtime kills the app, so remember what was running ----------------
+
+    private var crashedFile: String? = null
+
+    private fun markInFlight(what: String?) {
+        prefs().edit().apply { if (what == null) remove(PREF_INFLIGHT) else putString(PREF_INFLIGHT, what) }.commit()
+    }
+
+    private fun checkPreviousCrash() {
+        val v = prefs().getString(PREF_INFLIGHT, null) ?: return
+        markInFlight(null)
+        val (phase, file, backend) = (v.split('|') + listOf("", "", "")).take(3)
+        crashedFile = file
+        if (models.any { it.name == file }) selectModel(file)
+        gpu.isChecked = false
+        status.text = "⚠ The app closed unexpectedly last time while ${if (phase == "load") "loading" else "running"} $file on $backend. " +
+            "GPU is now off: try CPU, or pick a smaller model."
+        status.setTextColor(Ui.WARN)
     }
 
     // ---------------- model list (assets/models.json, or an override on the phone) ----------------
@@ -151,6 +184,7 @@ class AiBenchActivity : Activity() {
             gpu.isChecked = spec.backend == "gpu"
             template.isChecked = spec.chatTemplate == "gemma"
         }
+        if (f.name == crashedFile) gpu.isChecked = false
         template.isEnabled = rt == Runtime.MEDIAPIPE
         if (rt != Runtime.MEDIAPIPE) template.isChecked = false
         runtimeInfo.text = "Runtime: ${rt?.label ?: "unknown"}" + (spec?.let { " · ${it.title}" } ?: " · not in model list")
@@ -362,10 +396,55 @@ class AiBenchActivity : Activity() {
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             models.map { "%s  (%.0f MB)".format(it.name, it.length() / 1e6) }.ifEmpty { listOf("No models found") })
         onModelFileSelected()
+        renderInventory()
+    }
+
+    /** The "Models on this phone" panel: where models are stored and the state of every file there. */
+    private fun renderInventory() {
+        val dir = modelDir()
+        val inv = downloader.inventory(config.models)
+        storageInfo.text = buildString {
+            appendLine("Folder: ${dir.absolutePath}")
+            appendLine("Free space: %.1f GB".format(dir.usableSpace / 1e9))
+            if (inv.isEmpty()) appendLine("No model files yet.")
+            inv.forEach { m ->
+                appendLine("${m.file.name}")
+                appendLine("  %.1f MB · ${m.state.label}".format(m.bytes / 1e6))
+            }
+            append("Kept when the app is updated. On uninstall Android asks whether to keep app data: choose Keep to avoid downloading again.")
+        }
+    }
+
+    private fun verifySelected() {
+        if (downloadThread != null) { status.text = "Wait for the current download or check to finish."; return }
+        val spec = selectedSpec()
+        if (!downloader.fileFor(spec).isFile) { status.text = "${spec.fileName} isn't on this phone yet."; return }
+        cancelled = false
+        status.text = "Verifying ${spec.fileName}…"
+        val t = Thread {
+            val r = downloader.verify(spec,
+                onProgress = { done, total -> ui { if (total > 0) status.text = "Verifying ${spec.fileName}… %d%%".format(done * 100 / total) } },
+                isCancelled = { cancelled })
+            ui {
+                downloadThread = null
+                status.text = when (r) {
+                    is VerifyResult.Verified -> "✅ ${spec.fileName} is intact (SHA-256 ${r.sha256.take(12)}…)."
+                    is VerifyResult.Mismatch -> "❌ ${spec.fileName} is corrupted (SHA-256 ${r.actual.take(12)}…, expected ${r.expected.take(12)}…). Delete it and download again."
+                    is VerifyResult.NoReference -> "SHA-256 is ${r.actual.take(16)}…, but there's no reference hash for this model. Add \"sha256\" to models.json to check it."
+                    is VerifyResult.WrongSize -> "⚠ ${spec.fileName} is %.1f MB, expected %.1f MB: incomplete or a different file.".format(r.have / 1e6, r.expected / 1e6)
+                    VerifyResult.Missing -> "${spec.fileName} isn't on this phone."
+                    VerifyResult.Cancelled -> "Check cancelled."
+                }
+                renderInventory(); updateCatalogInfo()
+            }
+        }
+        downloadThread = t
+        t.start()
     }
 
     private fun load() {
         val f = models.getOrNull(spinner.selectedItemPosition) ?: run { status.text = "No model selected."; return }
+        downloader.loadBlocker(f, config.byFileName(f.name))?.let { status.text = "⛔ $it"; return }
         val useGpu = gpu.isChecked
         val rt = Runtime.forFileName(f.name)
         status.text = "Loading ${f.name} with ${rt?.label}…" +
@@ -374,17 +453,24 @@ class AiBenchActivity : Activity() {
             engine?.close(); engine = null
             val before = metrics.snapshot()
             val t0 = SystemClock.elapsedRealtime()
+            markInFlight("load|${f.name}|${if (useGpu) "GPU" else "CPU"}")
             try {
-                val e = Engines.open(this, f, useGpu)
+                val e = Engines.open(this, f, useGpu, config.byFileName(f.name))
                 val ms = SystemClock.elapsedRealtime() - t0
+                ui { status.text = "Loaded in $ms ms. Warming up…" }
+                val warm = Engines.warmUp(e)
+                markInFlight(null)
                 engine = e
                 ui {
-                    status.text = "Loaded ${e.description} in $ms ms"
+                    status.setTextColor(Ui.ACCENT)
+                    status.text = "Loaded ${e.description} in $ms ms" +
+                        if (warm >= 0) " · warm-up $warm ms (first answer won't pay it)" else ""
                     stats.text = "before: ${before.short()}\nafter:  ${metrics.snapshot().short()}"
                 }
-                log("load", e.description, ms, -1, -1.0, -1, "", "")
+                log("load", e.description, ms, -1, -1.0, -1, "warm-up $warm ms", "")
             } catch (t: Throwable) {
-                ui { status.text = "Load failed: ${t.message}" }
+                markInFlight(null)
+                ui { status.text = "Load failed: ${t.message}" + if (useGpu) "\nTry again with GPU unticked (CPU)." else "" }
             }
         }
     }
@@ -405,6 +491,7 @@ class AiBenchActivity : Activity() {
             }
             val useTemplate = template.isChecked && e !is LiteRtLmEngine
             val prompt = if (useTemplate) Prompts.gemmaChat(userPrompt) else userPrompt
+            val options = if (test.startsWith("json")) GenOptions.DECIDE else GenOptions.EXPLAIN
             val promptTokens = runCatching { e.countTokens(prompt) }.getOrDefault(-1)
             val before = metrics.snapshot()
             ui { status.text = "Running $test…" + if (promptTokens > 0) " (prompt $promptTokens tokens)" else ""; output.text = "" }
@@ -413,19 +500,31 @@ class AiBenchActivity : Activity() {
             var finished = false
             val tStart = SystemClock.elapsedRealtime()
             var tFirst = 0L
+            // Tokens arrive every few ms; repainting the TextView ~15×/s is smooth and leaves the CPU to the model.
+            val pending = StringBuilder()
+            var flushPosted = false
+            fun flush() = synchronized(pending) { output.append(pending); pending.setLength(0); flushPosted = false }
+            markInFlight("run|${e.description.substringAfterLast(" · ")}|${e.description.substringBefore(" · ")}")
             e.generate(prompt,
                 onChunk = { chunk ->
                     if (tFirst == 0L) tFirst = SystemClock.elapsedRealtime()
-                    ui { output.append(chunk) }
+                    synchronized(pending) {
+                        pending.append(chunk)
+                        if (!flushPosted) { flushPosted = true; uiHandler.postDelayed({ flush() }, 66) }
+                    }
                 },
                 onDone = { full ->
+                    markInFlight(null)
                     val tEnd = SystemClock.elapsedRealtime()
                     val usage = e.lastUsage()
                     val promptTokens = if (promptTokens > 0) promptTokens else usage?.prompt ?: -1
                     val outTokens = usage?.output ?: runCatching { e.countTokens(full) }.getOrDefault(-1)
-                    val ttft = if (tFirst > 0) tFirst - tStart else tEnd - tStart
+                    val ttft = usage?.ttftSec?.takeIf { it > 0 }?.let { (it * 1000).toLong() }
+                        ?: if (tFirst > 0) tFirst - tStart else tEnd - tStart
                     val decodeSec = ((tEnd - (if (tFirst > 0) tFirst else tStart)) / 1000.0).coerceAtLeast(1e-3)
-                    val tps = if (outTokens > 0) outTokens / decodeSec else -1.0
+                    val tps = usage?.decodeTokensPerSec?.takeIf { it > 0 } ?: if (outTokens > 0) outTokens / decodeSec else -1.0
+                    val prefill = usage?.prefillTokensPerSec?.takeIf { it > 0 }
+                        ?: if (promptTokens > 0) promptTokens / (ttft / 1000.0) else 0.0
                     val after = metrics.snapshot()
                     var verdict = ""
                     if (test.startsWith("json")) {
@@ -433,10 +532,13 @@ class AiBenchActivity : Activity() {
                         verdict = if (v.usedFallback) "JSON FAIL (${v.error}) → fallback ${v.decision}" else "JSON PASS → ${v.decision}"
                     }
                     ui {
-                        status.text = "$test done"
+                        flush()
+                        if (output.text.toString().trim() != full) output.text = full // thinking removed
+                        status.text = "$test done" + (usage?.stoppedEarly?.let { " · stopped early ($it) to save time" } ?: "")
                         stats.text = buildString {
                             appendLine("TTFT %d ms · decode %.1f tok/s · prompt %d tok · output %d tok".format(ttft, tps, promptTokens, outTokens))
-                            appendLine("prefill ≈ %.0f tok/s".format(if (promptTokens > 0) promptTokens / (ttft / 1000.0) else 0.0))
+                            appendLine("prefill %.0f tok/s · total %.1f s".format(prefill, (tEnd - tStart) / 1000.0) +
+                                if (usage?.decodeTokensPerSec?.let { it > 0 } == true) " (runtime counters)" else " (measured)")
                             if (verdict.isNotEmpty()) appendLine(verdict)
                             appendLine("before: ${before.short()}")
                             append("after:  ${after.short()}")
@@ -446,9 +548,11 @@ class AiBenchActivity : Activity() {
                     synchronized(lock) { finished = true; lock.notifyAll() }
                 },
                 onError = { t ->
-                    ui { status.text = "Error: ${t.message}" }
+                    markInFlight(null)
+                    ui { flush(); status.text = "Error: ${t.message}" }
                     synchronized(lock) { finished = true; lock.notifyAll() }
-                })
+                },
+                options = options)
             // Keep the single executor busy until this generation ends, so "Run all" runs tests sequentially.
             val deadline = SystemClock.elapsedRealtime() + 300_000
             synchronized(lock) {
@@ -466,8 +570,23 @@ class AiBenchActivity : Activity() {
 
     private fun ui(block: () -> Unit) = runOnUiThread(block)
 
+    /**
+     * A loaded 2B model holds ~2 GB of RAM. When the student leaves the app, Android may kill it to get that back,
+     * so release it ourselves (after any running answer) and keep the rest of the app alive. Load again on return.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND && engine != null && !exec.isShutdown) {
+            exec.execute {
+                engine?.close(); engine = null
+                ui { status.text = "Model unloaded while LabPulse was in the background (frees RAM). Tap Load." }
+            }
+        }
+    }
+
     override fun onDestroy() {
         cancelled = true // the .part file is kept, so the next Download resumes
+        markInFlight(null) // leaving normally is not a crash
         exec.execute { engine?.close(); engine = null }
         exec.shutdown()
         super.onDestroy()

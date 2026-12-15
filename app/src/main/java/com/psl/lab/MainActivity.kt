@@ -7,9 +7,13 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.widget.TextView
+import com.psl.lab.ai.ModelConfig
+import com.psl.lab.ai.ModelDownloader
+import com.psl.lab.ai.ModelState
 import com.psl.lab.metrics.DeviceCheck
 import com.psl.lab.metrics.DeviceMetrics
 import com.psl.lab.metrics.Experiment
+import java.io.File
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -25,6 +29,8 @@ class MainActivity : Activity() {
         metrics = DeviceMetrics(this)
         val p = Ui.page(this, "LabPulse — Day 1 test kit")
         p.addView(Ui.text(this, "Offline physics lab partner. Test the risky parts first.", color = Ui.DIM))
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        p.addView(Ui.text(this, "Version $version", 12f, Ui.DIM))
         p.addView(Ui.button(this, "1 · AI bench — load on-device model, tok/s, TTFT, Hindi, JSON") {
             startActivity(Intent(this, AiBenchActivity::class.java))
         })
@@ -67,7 +73,22 @@ class MainActivity : Activity() {
             appendLine(voiceLine)
             val m = metrics.snapshot()
             appendLine((if (m.currentMa != null) "✓" else "✗") + " Battery current reading (for %/hour metric)")
-            append((if (m.thermalStatus != "n/a") "✓" else "✗") + " Thermal status API (for model switching)")
+            appendLine((if (m.thermalStatus != "n/a") "✓" else "✗") + " Thermal status API (for model switching)")
+            append(modelLine())
+        }
+    }
+
+    /** Which models from models.json are already on the phone (cheap size check; AI bench can verify SHA-256). */
+    private fun modelLine(): String {
+        val config = runCatching {
+            ModelConfig.load({ assets.open(ModelConfig.FILE_NAME).bufferedReader().use { it.readText() } },
+                File(getExternalFilesDir(null), ModelConfig.FILE_NAME))
+        }.getOrElse { return "✗ AI model list unreadable: ${it.message}" }
+        val ready = ModelDownloader(File(getExternalFilesDir(null), "models")).inventory(config.models)
+            .filter { it.spec != null && it.state.usable }
+        return if (ready.isEmpty()) "✗ AI model: none on this phone yet (AI bench → Download)"
+        else "✓ AI model on phone: " + ready.joinToString(", ") {
+            it.spec!!.title.substringBefore(" ·") + if (it.state == ModelState.VERIFIED) " (verified)" else ""
         }
     }
 
@@ -78,7 +99,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); handler.post(tick) }
+    override fun onResume() { super.onResume(); renderCheck(); handler.post(tick) }
     override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
     override fun onDestroy() { probeTts?.shutdown(); super.onDestroy() }
 }

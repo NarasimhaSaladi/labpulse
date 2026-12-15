@@ -4,8 +4,9 @@
     "Built-in copy: app/src/main/assets/models.json. To override on a phone without rebuilding:",
     "  adb push models.json /sdcard/Android/data/com.psl.lab/files/models.json   then tap Refresh in AI bench.",
     "Fields: id (unique), title, file (.task/.bin -> MediaPipe, .litertlm -> LiteRT-LM),",
-    "  repo (Hugging Face repo, main branch) OR url (direct https link), bytes (exact size; enables skip-if-present),",
+    "  repo (Hugging Face repo, main branch) OR url (direct https link), bytes (exact size; enables skip-if-present), sha256 (optional; verifies imported/pushed copies offline),",
     "  gated (needs HF token), backend (gpu|cpu, preselected on Load), chatTemplate (none|gemma, MediaPipe only), note.",
+    "  Speed knobs (optional): contextTokens (256-32768, default 1280; smaller = less RAM and faster load), cpuThreads (1-16; default = fast cores, 2-4).",
     "default = id preselected when the app opens."
   ],
   "default": "qwen35-2b-gpu",
@@ -16,6 +17,7 @@
       "repo": "litert-community/Qwen3.5-2B",
       "file": "Qwen3.5-2B_int8_gpu_composite_v0200.litertlm",
       "bytes": 2042986496,
+      "sha256": "3310d2c2694c7a452e07100802d0e47bd19586be597ad2c3ff8af2cfcce17de7",
       "gated": false,
       "backend": "gpu",
       "note": "LiteRT-LM. Open, no login. Made for the GPU on LiteRT-LM 0.20. First load builds GPU programs (~1 min), later loads ~12 s."
@@ -26,9 +28,21 @@
       "repo": "litert-community/Qwen3.5-2B",
       "file": "Qwen3.5-2B_int8.litertlm",
       "bytes": 2119843840,
+      "sha256": "c2438cb9c050220e667366b4beeca4daac56e693b226420674f53fc40f007c49",
       "gated": false,
       "backend": "cpu",
       "note": "LiteRT-LM. Same model for the CPU backend (ran out of GPU memory on Pixel phones). Slower, ~5-7 tok/s."
+    },
+    {
+      "id": "qwen3-06b",
+      "title": "Qwen 3 0.6B (int4) · tiny / test",
+      "repo": "litert-community/Qwen3-0.6B",
+      "file": "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
+      "bytes": 343490560,
+      "sha256": "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
+      "gated": false,
+      "backend": "cpu",
+      "note": "LiteRT-LM. Open, 343 MB. Quick end-to-end test of the LiteRT-LM path; weaker answers and Hindi."
     },
     {
       "id": "qwen25-05b",
@@ -36,6 +50,7 @@
       "repo": "litert-community/Qwen2.5-0.5B-Instruct",
       "file": "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
       "bytes": 546660344,
+      "sha256": "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2",
       "gated": false,
       "note": "MediaPipe. Open, no login needed. Fastest."
     },
@@ -54,6 +69,7 @@
       "repo": "litert-community/Qwen2.5-1.5B-Instruct",
       "file": "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
       "bytes": 1597913616,
+      "sha256": "8d867a7c93a6acf2892f08e0174e2f6f351ad256b7e3cfb6d6cd9c89794b42e0",
       "gated": false,
       "note": "MediaPipe. Open, no login needed."
     },
