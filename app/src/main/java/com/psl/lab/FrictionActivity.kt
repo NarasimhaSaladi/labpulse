@@ -36,17 +36,17 @@ class FrictionActivity : Activity(), SensorEventListener {
         acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         tts = TextToSpeech(this) { st -> if (!Ui.initVoice(this, tts, st)) { tts?.shutdown(); tts = null } }
 
-        val p = Ui.page(this, "Friction on a slope (Class 11 · Exp 9)")
-        p.addView(Ui.text(this, "Angle-of-repose method: μ = tan θ. Put the phone screen-up on a stiff book, top pointing up the slope. Lift one end slowly until it slides.", color = Ui.DIM))
+        val p = Ui.page(this, "Friction on a slope")
+        p.addView(Ui.text(this, "Put the phone screen-up on a stiff book, top pointing up the slope. Lift one end slowly until it slides.", color = Ui.DIM))
         live = Ui.text(this, "tilt: –", 20f, Ui.FG, mono = true); p.addView(live)
-        val startBtn = Ui.button(this, "▶ Start trial") {
+        val startBtn = Ui.button(this, "▶ Start") {
             detector.reset(); trace.clear(); t0Ns = 0L; running = true
             say("Keep the book flat. Now lift one end slowly.")
         }
         p.addView(startBtn)
-        p.addView(Ui.button(this, "Clear trials") { results.clear(); resultView.text = "" })
-        status = Ui.text(this, "Press Start.", 17f, Ui.ACCENT, bold = true); p.addView(status)
+        status = Ui.text(this, "Press Start.", 18f, Ui.ACCENT, bold = true); p.addView(status)
         resultView = Ui.text(this, "", 14f, mono = true); p.addView(resultView)
+        Ui.collapsible(this, p, "More options").addView(Ui.button(this, "Clear trials") { results.clear(); resultView.text = "" })
         DeviceCheck.blocker(this, Experiment.FRICTION)?.let { status.text = it; startBtn.isEnabled = false }
     }
 

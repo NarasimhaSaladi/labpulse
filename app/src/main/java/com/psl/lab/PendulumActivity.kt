@@ -43,6 +43,7 @@ class PendulumActivity : Activity(), SensorEventListener {
 
     private lateinit var live: TextView
     private lateinit var status: TextView
+    private lateinit var headline: TextView
     private lateinit var result: TextView
     private lateinit var trialsView: TextView
     private lateinit var phoneHeightCm: EditText
@@ -71,49 +72,52 @@ class PendulumActivity : Activity(), SensorEventListener {
         gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         tts = TextToSpeech(this) { st -> if (!Ui.initVoice(this, tts, st)) { tts?.shutdown(); tts = null } }
 
-        val p = Ui.page(this, "Pendulum (Class 11 · Exp 7)")
-        p.addView(Ui.text(this, "Put the phone in a cloth pouch on a string. Swing over a bed/cushion.", color = Ui.DIM))
-        prediction = EditText(this).apply {
-            hint = "Your prediction first (e.g. longer string → slower swing)"
-            setTextColor(Ui.FG); setHintTextColor(Ui.DIM)
-        }
-        p.addView(Ui.text(this, "Predict before you measure (goes into the lab record):", 13f, Ui.DIM))
-        p.addView(prediction)
-        live = Ui.text(this, "gyro: –", 13f, Ui.DIM, mono = true); p.addView(live)
+        val p = Ui.page(this, "Pendulum")
+        p.addView(Ui.text(this, "Put the phone in a cloth pouch on a string. Swing it over a bed or cushion.", color = Ui.DIM))
 
-        val lenLabel = Ui.text(this, "String length (knot → top of phone): $stringCm cm")
+        p.addView(Ui.section(this, "1 · String length"))
+        val lenLabel = Ui.text(this, "$stringCm cm (knot to top of phone)", 14f)
         p.addView(lenLabel)
         p.addView(Ui.row(this, *listOf(40, 60, 80, 100).map { cm ->
-            Ui.button(this, "$cm cm") { stringCm = cm; lenLabel.text = "String length (knot → top of phone): $cm cm" }
+            Ui.button(this, "$cm cm") { stringCm = cm; lenLabel.text = "$cm cm (knot to top of phone)" }
         }.toTypedArray()))
+
+        p.addView(Ui.section(this, "2 · Measure"))
+        val startBtn = Ui.button(this, "▶ Start") { startTrial() }
+        p.addView(startBtn)
+        status = Ui.text(this, "Press Start.", 18f, Ui.ACCENT, bold = true); p.addView(status)
+        headline = Ui.text(this, "", 22f, Ui.FG, bold = true); p.addView(headline)
+
+        AiSession.watchMemory(this)
+        p.addView(Ui.section(this, "3 · Lab record"))
+        recordBtn = Ui.button(this, "📄 Make lab record (PDF)") { makeRecord() }
+        p.addView(recordBtn)
+        recordStatus = Ui.text(this, "Do at least one trial first.", 13f, Ui.DIM); p.addView(recordStatus)
+        openRow = Ui.row(this, Ui.button(this, "Open PDF") { openPdf() }, Ui.button(this, "Share") { sharePdf() })
+        openRow.visibility = android.view.View.GONE
+        p.addView(openRow)
+
+        val more = Ui.collapsible(this, p, "More options and details")
+        prediction = EditText(this).apply {
+            hint = "Your prediction (e.g. longer string → slower swing)"
+            setTextColor(Ui.FG); setHintTextColor(Ui.DIM)
+        }
+        more.addView(Ui.text(this, "Prediction (goes into the lab record)", 13f, Ui.DIM))
+        more.addView(prediction)
         phoneHeightCm = EditText(this).apply {
             setText("16.0"); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setTextColor(Ui.FG); hint = "Phone height (cm)"
         }
-        p.addView(Ui.text(this, "Phone height in cm (code adds half of it to reach the phone's centre):", 13f, Ui.DIM))
-        p.addView(phoneHeightCm)
-
-        val startBtn = Ui.button(this, "▶ Start trial (hands-free)") { startTrial() }
-        p.addView(startBtn)
-        p.addView(Ui.button(this, "↺ Repeat instruction") { speak(status.text.toString()) })
-        p.addView(Ui.button(this, "Replay: analyse last saved trace") { replayLast() })
-        p.addView(Ui.button(this, "Clear trials") { trials.clear(); renderTrials() })
-        AiSession.watchMemory(this)
-        status = Ui.text(this, "Press Start.", 17f, Ui.ACCENT, bold = true); p.addView(status)
-        result = Ui.text(this, "", 14f, mono = true); p.addView(result)
-        trialsView = Ui.text(this, "", 14f, mono = true); p.addView(trialsView)
-
-        p.addView(Ui.text(this, "Lab record", 16f, Ui.ACCENT, bold = true))
-        p.addView(Ui.text(this, "PDF with aim, theory, observation table, calculations, L–T² graph, result, AI discussion and precautions. " +
-            "All numbers are computed by code; the AI writes the discussion as JSON that code checks.", 13f, Ui.DIM))
+        more.addView(Ui.text(this, "Phone height in cm", 13f, Ui.DIM))
+        more.addView(phoneHeightCm)
         hindiNotes = CheckBox(this).apply { text = "AI discussion in हिंदी"; setTextColor(Ui.FG) }
-        p.addView(hindiNotes)
-        recordBtn = Ui.button(this, "📄 Make lab record (PDF)") { makeRecord() }
-        p.addView(recordBtn)
-        recordStatus = Ui.text(this, "Record at least one trial first.", 13f, Ui.DIM); p.addView(recordStatus)
-        openRow = Ui.row(this, Ui.button(this, "Open PDF") { openPdf() }, Ui.button(this, "Share") { sharePdf() })
-        openRow.visibility = android.view.View.GONE
-        p.addView(openRow)
+        more.addView(hindiNotes)
+        more.addView(Ui.button(this, "↺ Repeat instruction") { speak(status.text.toString()) })
+        more.addView(Ui.button(this, "Replay last saved trace") { replayLast() })
+        more.addView(Ui.button(this, "Clear trials") { trials.clear(); renderTrials(); headline.text = "" })
+        live = Ui.text(this, "gyro: –", 13f, Ui.DIM, mono = true); more.addView(live)
+        result = Ui.text(this, "", 14f, mono = true); more.addView(result)
+        trialsView = Ui.text(this, "", 14f, mono = true); more.addView(trialsView)
 
         val blocker = DeviceCheck.blocker(this, Experiment.PENDULUM)
         if (blocker != null) {
@@ -193,7 +197,8 @@ class PendulumActivity : Activity(), SensorEventListener {
         }
         LabSession.lastPendulum = r
         trials += r
-        setStatus(if (r.warnings.isEmpty()) "Trial done. Catch the phone." else "Trial done, with warnings. Catch the phone.")
+        headline.text = "g = %.2f m/s²   (T = %.2f s)".format(r.g, r.meanPeriod)
+        setStatus(if (r.warnings.isEmpty()) "Trial done. Catch the phone." else "Trial done, but: ${r.warnings.first()}. Consider repeating.")
         result.text = buildString {
             appendLine(note)
             appendLine("axis %c · %.0f Hz · %d samples".format(r.axis, r.sampleRateHz, samples.size))

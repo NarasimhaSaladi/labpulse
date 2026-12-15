@@ -106,6 +106,23 @@ object Ui {
         if (detail.isNotEmpty()) addView(text(a, detail, 12f, DIM, mono = true).apply { setTextIsSelectable(false) })
     }
 
+    /** "▸ Title" toggle that shows or hides the returned body; keeps secondary controls out of the way. */
+    fun collapsible(a: Activity, parent: LinearLayout, title: String): LinearLayout {
+        val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val header = text(a, "▸ $title", 14f, DIM, bold = true).apply {
+            setTextIsSelectable(false)
+            setPadding(dp(a, 4), dp(a, 14), 0, dp(a, 10))
+            setOnClickListener {
+                val open = body.visibility != View.VISIBLE
+                body.visibility = if (open) View.VISIBLE else View.GONE
+                text = (if (open) "▾ " else "▸ ") + title
+            }
+        }
+        parent.addView(header)
+        parent.addView(body)
+        return body
+    }
+
     fun row(a: Activity, vararg views: View) = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL
         views.forEach { addView(it, margins(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))) }

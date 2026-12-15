@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var metricsView: TextView
     private lateinit var checkView: LinearLayout
+    private lateinit var aiHolder: LinearLayout
     private lateinit var metrics: DeviceMetrics
     private var probeTts: TextToSpeech? = null
     private var voiceLine = "Voice (offline TTS): checking…"
@@ -30,24 +31,23 @@ class MainActivity : Activity() {
         metrics = DeviceMetrics(this)
         val p = Ui.page(this, "LabPulse")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        p.addView(Ui.text(this, "A physics lab in your pocket · offline", 14f, Ui.DIM))
-        p.addView(Ui.text(this, "Version $version", 12f, Ui.DIM))
+        p.addView(Ui.text(this, "Real physics experiments, using your phone's sensors. Works offline.", 14f, Ui.DIM))
 
-        p.addView(Ui.section(this, "Experiments"))
-        p.addView(experimentCard("Pendulum", "Phone as the bob · gyroscope → period → g", Experiment.PENDULUM, PendulumActivity::class.java))
-        p.addView(experimentCard("Friction on a slope", "Accelerometer · tilt angle at slip → μ", Experiment.FRICTION, FrictionActivity::class.java))
+        p.addView(Ui.section(this, "Pick an experiment"))
+        p.addView(experimentCard("Pendulum", "Measure gravity (g) with a swinging phone", Experiment.PENDULUM, PendulumActivity::class.java))
+        p.addView(experimentCard("Friction on a slope", "Find how grippy a surface is (μ)", Experiment.FRICTION, FrictionActivity::class.java))
 
-        p.addView(Ui.section(this, "AI lab partner"))
-        p.addView(card("AI bench", "Load the on-device model · speed, Hindi, JSON check", null) {
-            startActivity(Intent(this, AiBenchActivity::class.java))
-        })
+        p.addView(Ui.section(this, "AI helper"))
+        aiHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(aiHolder)
 
-        p.addView(Ui.section(this, "Your phone"))
+        val more = Ui.collapsible(this, p, "Phone details")
         checkView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        p.addView(Ui.card(this).apply { addView(checkView) })
+        more.addView(Ui.card(this).apply { addView(checkView) })
         metricsView = Ui.text(this, "", 12f, Ui.DIM, mono = true)
-        p.addView(metricsView)
-        p.addView(Ui.text(this, "Saved files (traces, bench log):\n${getExternalFilesDir(null)?.absolutePath}", 11f, Ui.DIM))
+        more.addView(metricsView)
+        more.addView(Ui.text(this, "Saved files:\n${getExternalFilesDir(null)?.absolutePath}", 11f, Ui.DIM))
+        p.addView(Ui.text(this, "Version $version", 11f, Ui.DIM))
 
         renderCheck()
         probeTts = TextToSpeech(this) { st ->
@@ -60,6 +60,8 @@ class MainActivity : Activity() {
             renderCheck()
         }
     }
+
+    private fun openAiSetup() = startActivity(Intent(this, AiBenchActivity::class.java))
 
     private fun experimentCard(title: String, subtitle: String, e: Experiment, cls: Class<out Activity>) =
         card(title, subtitle, DeviceCheck.blocker(this, e)) { startActivity(Intent(this, cls)) }
@@ -80,6 +82,13 @@ class MainActivity : Activity() {
 
     private fun renderCheck() {
         val ctx = this
+        val rows = modelRows()
+        val ready = rows.all { it.first }
+        aiHolder.removeAllViews()
+        aiHolder.addView(
+            if (ready) card("AI helper is ready", rows.first().second.removePrefix("AI model: "), null) { openAiSetup() }
+            else card("Get the AI helper", "One-time download (about 2 GB). After that it works without internet.", null) { openAiSetup() }
+        )
         checkView.removeAllViews()
         fun label(s: String) = checkView.addView(Ui.text(ctx, s.uppercase(), 11f, Ui.DIM, bold = true).apply { setTextIsSelectable(false) })
         fun row(ok: Boolean, s: String, d: String = "") = checkView.addView(Ui.statusRow(ctx, ok, s, d))

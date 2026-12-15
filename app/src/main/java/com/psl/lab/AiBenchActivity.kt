@@ -87,10 +87,10 @@ class AiBenchActivity : Activity() {
         AiSession.watchMemory(this)
         metrics = DeviceMetrics(this)
         downloader = ModelDownloader(modelDir())
-        val p = Ui.page(this, "AI bench (on-device)")
+        val p = Ui.page(this, "AI helper")
+        p.addView(Ui.text(this, "Download the AI once. After that it runs on your phone with no internet.", 14f, Ui.DIM))
 
-        p.addView(Ui.text(this, "1 · Get a model (one-time download, then works in airplane mode)", 16f, Ui.ACCENT, bold = true))
-        configInfo = Ui.text(this, "", 11f, Ui.DIM); p.addView(configInfo)
+        p.addView(Ui.section(this, "Step 1 · Get the AI"))
         catalogSpinner = Spinner(this); p.addView(catalogSpinner)
         catalogInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(catalogInfo)
         tokenBox = EditText(this).apply {
@@ -101,37 +101,44 @@ class AiBenchActivity : Activity() {
         }
         p.addView(tokenBox)
         downloadBtn = Ui.button(this, "⬇ Download") { startDownload() }
-        p.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }, Ui.button(this, "Delete") { deleteSelected() }))
+        p.addView(Ui.row(this, downloadBtn, Ui.button(this, "Cancel") { cancelDownload() }))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
         p.addView(progress)
-        p.addView(Ui.button(this, "📥 Offline fallback: import a model file from phone storage") { pickModel() })
 
-        p.addView(Ui.text(this, "📦 Models on this phone", 16f, Ui.ACCENT, bold = true))
-        storageInfo = Ui.text(this, "", 12f, mono = true); p.addView(storageInfo)
-        p.addView(Ui.row(this,
-            Ui.button(this, "Verify selected (SHA-256)") { verifySelected() },
-            Ui.button(this, "Re-scan") { refreshModels() }))
-
-        p.addView(Ui.text(this, "2 · Load and benchmark", 16f, Ui.ACCENT, bold = true))
-        spinner = Spinner(this); p.addView(spinner)
-        runtimeInfo = Ui.text(this, "", 13f, Ui.DIM); p.addView(runtimeInfo)
-        gpu = CheckBox(this).apply { text = "Use GPU backend"; setTextColor(Ui.FG); isChecked = true }; p.addView(gpu)
+        p.addView(Ui.section(this, "Step 2 · Turn it on"))
+        spinner = Spinner(this).apply { visibility = View.GONE }
+        p.addView(spinner)
+        runtimeInfo = Ui.text(this, "", 13f, Ui.DIM).apply { visibility = View.GONE }
+        p.addView(runtimeInfo)
+        gpu = CheckBox(this).apply { text = "Use GPU backend"; setTextColor(Ui.FG); isChecked = true }
         template = CheckBox(this).apply {
             text = "Wrap prompt in Gemma chat template (MediaPipe only; LiteRT-LM applies the model's own template)"
             setTextColor(Ui.FG); isChecked = false
         }
-        p.addView(template)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = onModelFileSelected()
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        p.addView(Ui.row(this, Ui.button(this, "Refresh") { refreshModels(); reloadConfig() }, Ui.button(this, "Load") { load() }, Ui.button(this, "Unload") { unload() }))
-        p.addView(Ui.row(this, Ui.button(this, "Explain EN") { run("explain_en") }, Ui.button(this, "Explain HI") { run("explain_hi") }))
-        p.addView(Ui.row(this, Ui.button(this, "Decide JSON EN") { run("json_en") }, Ui.button(this, "Decide JSON HI") { run("json_hi") }))
-        p.addView(Ui.button(this, "Run all 4 tests") { listOf("explain_en", "explain_hi", "json_en", "json_hi").forEach { run(it) } })
+        p.addView(Ui.button(this, "Load AI") { load() })
         status = Ui.text(this, "No model loaded.", 15f, Ui.ACCENT, bold = true); p.addView(status)
         stats = Ui.text(this, "", 13f, Ui.WARN, mono = true); p.addView(stats)
         output = Ui.text(this, "", 15f); p.addView(output)
+
+        val dev = Ui.collapsible(this, p, "Advanced and speed tests")
+        configInfo = Ui.text(this, "", 11f, Ui.DIM); dev.addView(configInfo)
+        dev.addView(Ui.text(this, "Models on this phone", 14f, Ui.ACCENT, bold = true))
+        storageInfo = Ui.text(this, "", 12f, mono = true); dev.addView(storageInfo)
+        dev.addView(Ui.row(this,
+            Ui.button(this, "Verify (SHA-256)") { verifySelected() },
+            Ui.button(this, "Re-scan") { refreshModels() },
+            Ui.button(this, "Delete") { deleteSelected() }))
+        dev.addView(Ui.button(this, "📥 Import a model file from phone storage") { pickModel() })
+        dev.addView(Ui.row(this, Ui.button(this, "Refresh") { refreshModels(); reloadConfig() }, Ui.button(this, "Unload") { unload() }))
+        dev.addView(gpu)
+        dev.addView(template)
+        dev.addView(Ui.row(this, Ui.button(this, "Explain EN") { run("explain_en") }, Ui.button(this, "Explain HI") { run("explain_hi") }))
+        dev.addView(Ui.row(this, Ui.button(this, "Decide JSON EN") { run("json_en") }, Ui.button(this, "Decide JSON HI") { run("json_hi") }))
+        dev.addView(Ui.button(this, "Run all 4 tests") { listOf("explain_en", "explain_hi", "json_en", "json_hi").forEach { run(it) } })
         loadConfig()
         refreshModels()
         setupCatalog()
